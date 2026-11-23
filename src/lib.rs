@@ -1,0 +1,55 @@
+#![doc = include_str!("../README.md")]
+
+mod builder;
+pub mod drivers;
+mod options;
+mod processing;
+pub mod testing;
+
+#[cfg(doctest)]
+mod doc_examples;
+
+pub use builder::*;
+pub use options::*;
+pub use processing::{DefaultPdfEncrypter, PdfEncrypter, PdfPostProcessor, decrypt, decrypt_file};
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("invalid PDF input: {0}")]
+    Invalid(String),
+    #[error("driver does not support {0}")]
+    Unsupported(&'static str),
+    #[error("PDF operation timed out")]
+    Timeout,
+    #[error("PDF backend failed: {0}")]
+    Backend(String),
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
+    #[error(transparent)]
+    Framework(#[from] spatie_laravel_contracts::Error),
+    #[error(transparent)]
+    Pdf(#[from] lopdf::Error),
+}
+
+pub const PAGE_BREAK: &str = "<div style=\"page-break-after: always;\"></div>";
+pub const PAGE_NUMBER: &str = "<span class=\"pageNumber\"></span>";
+pub const TOTAL_PAGES: &str = "<span class=\"totalPages\"></span>";
+
+/// Inline bytes explicitly loaded by the application. No implicit URL or file access.
+pub fn inlined_image(bytes: &[u8], mime: &str) -> Result<String> {
+    use base64::Engine;
+    if !matches!(
+        mime,
+        "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "image/svg+xml"
+    ) {
+        return Err(Error::Invalid("unsupported image MIME type".into()));
+    }
+    Ok(format!(
+        "<img src=\"data:{mime};base64,{}\">",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    ))
+}

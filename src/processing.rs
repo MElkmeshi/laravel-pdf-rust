@@ -1,0 +1,136 @@
+use crate::{PdfEncryption, PdfMetadata, Permission, Result};
+use lopdf::{Document, EncryptionState, EncryptionVersion, Object, Permissions, dictionary};
+use std::{collections::BTreeMap, path::Path, sync::Arc};
+
+pub trait PdfPostProcessor: Send + Sync {
+    fn process(&self, pdf: Vec<u8>) -> Result<Vec<u8>>;
+    /// Change this whenever processor configuration changes output.
+    fn cache_identity(&self) -> String;
+}
+
+pub trait PdfEncrypter: Send + Sync {
+    fn encrypt(&self, pdf: &[u8], settings: &PdfEncryption) -> Result<Vec<u8>>;
+    fn decrypt(&self, pdf: &[u8], password: &str) -> Result<Vec<u8>>;
+    fn cache_identity(&self) -> String;
+}
+
+#[derive(Debug, Default)]
+pub struct DefaultPdfEncrypter;
+
+impl PdfEncrypter for DefaultPdfEncrypter {
+    fn encrypt(&self, pdf: &[u8], settings: &PdfEncryption) -> Result<Vec<u8>> {
+        let mut document = Document::load_mem(pdf)?;
+        let permissions = settings
+            .permissions
+            .as_ref()
+            .map_or(Permissions::all(), |allowed| {
+                allowed
+                    .iter()
+                    .fold(Permissions::empty(), |bits, permission| {
+                        bits | match permission {
+                            Permission::Annotate => Permissions::ANNOTABLE,
+                            Permission::Assemble => Permissions::ASSEMBLABLE,
+                            Permission::Copy => Permissions::COPYABLE,
+                            Permission::Extract => Permissions::COPYABLE_FOR_ACCESSIBILITY,
+                            Permission::FillForms => Permissions::FILLABLE,
+                            Permission::Modify => Permissions::MODIFIABLE,
+                            Permission::Print => Permissions::PRINTABLE,
+                            Permission::PrintHighResolution => {
+                                Permissions::PRINTABLE_IN_HIGH_QUALITY
+                            }
+                        }
+                    })
+            });
+        let mut key = [0u8; 32];
+        getrandom::fill(&mut key)
+            .map_err(|_| crate::Error::Backend("system randomness unavailable".into()))?;
+        let mut owner_bytes = [0u8; 32];
+        getrandom::fill(&mut owner_bytes)
+            .map_err(|_| crate::Error::Backend("system randomness unavailable".into()))?;
+        use base64::Engine;
+        let random_owner = base64::engine::general_purpose::STANDARD.encode(owner_bytes);
+        let state = EncryptionState::try_from(EncryptionVersion::V5 {
+            encrypt_metadata: true,
+            crypt_filters: BTreeMap::from([(
+                b"StdCF".to_vec(),
+                Arc::new(lopdf::encryption::crypt_filters::Aes256CryptFilter)
+                    as Arc<dyn lopdf::encryption::crypt_filters::CryptFilter>,
+            )]),
+            file_encryption_key: &key,
+            stream_filter: b"StdCF".to_vec(),
+            string_filter: b"StdCF".to_vec(),
+            owner_password: settings.owner_password.as_deref().unwrap_or(&random_owner),
+            user_password: &settings.user_password,
+            permissions,
+        })?;
+        let mut file_id = [0u8; 16];
+        getrandom::fill(&mut file_id)
+            .map_err(|_| crate::Error::Backend("system randomness unavailable".into()))?;
+        document.trailer.set(
+            "ID",
+            Object::Array(vec![
+                Object::String(file_id.to_vec(), lopdf::StringFormat::Hexadecimal),
+                Object::String(file_id.to_vec(), lopdf::StringFormat::Hexadecimal),
+            ]),
+        );
+        document.encrypt(&state)?;
+        let mut output = Vec::new();
+        document.save_to(&mut output)?;
+        Ok(output)
+    }
+    fn decrypt(&self, pdf: &[u8], password: &str) -> Result<Vec<u8>> {
+        if !Document::load_mem(pdf)?.is_encrypted() {
+            return Err(lopdf::Error::NotEncrypted.into());
+        }
+        // The password-aware loader materializes objects deferred by encrypted loading.
+        let mut document =
+            Document::load_mem_with_options(pdf, lopdf::LoadOptions::with_password(password))?;
+        let mut output = Vec::new();
+        document.save_to(&mut output)?;
+        Ok(output)
+    }
+    fn cache_identity(&self) -> String {
+        "lopdf-aes256-r6-v1".into()
+    }
+}
+
+pub fn decrypt(pdf: &[u8], password: &str) -> Result<Vec<u8>> {
+    DefaultPdfEncrypter.decrypt(pdf, password)
+}
+pub fn decrypt_file(path: impl AsRef<Path>, password: &str) -> Result<Vec<u8>> {
+    decrypt(&std::fs::read(path)?, password)
+}
+
+pub(crate) fn metadata(pdf: &[u8], metadata: &PdfMetadata) -> Result<Vec<u8>> {
+    let mut document = Document::load_mem(pdf)?;
+    let mut info = dictionary! {};
+    for (name, value) in [
+        ("Title", &metadata.title),
+        ("Author", &metadata.author),
+        ("Subject", &metadata.subject),
+        ("Keywords", &metadata.keywords),
+        ("Creator", &metadata.creator),
+        ("CreationDate", &metadata.creation_date),
+    ] {
+        if let Some(value) = value {
+            let bytes = if value.is_ascii() {
+                value.as_bytes().to_vec()
+            } else {
+                [
+                    vec![0xfe, 0xff],
+                    value.encode_utf16().flat_map(u16::to_be_bytes).collect(),
+                ]
+                .concat()
+            };
+            info.set(
+                name,
+                Object::String(bytes, lopdf::StringFormat::Hexadecimal),
+            );
+        }
+    }
+    let id = document.add_object(info);
+    document.trailer.set("Info", id);
+    let mut output = Vec::new();
+    document.save_to(&mut output)?;
+    Ok(output)
+}

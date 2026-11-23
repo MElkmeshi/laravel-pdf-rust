@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.cargo/bin:$PATH"
+cargo +1.89.0 check --locked --all-targets
+cargo +1.89.0 test --locked --all-targets
+cargo +1.89.0 test --locked --doc
+cargo +1.89.0 check --locked --manifest-path framework/Cargo.toml --workspace --all-targets
+cargo +1.89.0 test --locked --manifest-path framework/Cargo.toml --workspace --all-targets
+cargo +1.89.0 test --locked --manifest-path framework/Cargo.toml --workspace --doc

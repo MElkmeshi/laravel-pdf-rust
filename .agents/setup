@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.cargo/bin:$PATH"
+if ! command -v rustup >/dev/null; then
+    curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs |
+        sh -s -- -y --profile minimal --default-toolchain stable
+fi
+command -v cc >/dev/null || { echo 'A C compiler is required for the test runtime.' >&2; exit 1; }
+command -v python3 >/dev/null || { echo 'Python 3 is required for the documentation inventory check.' >&2; exit 1; }
+test -f framework/crates/contracts/Cargo.toml || {
+    echo 'The bundled framework contracts are missing from this checkout.' >&2; exit 1;
+}
+rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+rustup toolchain install 1.89.0 --profile minimal
+if ! cargo audit --version 2>/dev/null | grep -q '0.23.0'; then
+    cargo +stable install --locked cargo-audit --version 0.23.0
+fi
+cargo fetch --locked
