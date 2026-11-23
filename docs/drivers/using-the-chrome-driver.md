@@ -7,36 +7,106 @@ The Chrome driver uses the DevTools protocol to generate PDFs directly from Rust
 
 ## Getting started
 
-Make sure Chrome or Chromium is installed on the machine that generates the PDFs. The driver does not download a browser for you.
+Make sure Chrome or Chromium is installed on the machine that generates the PDFs. The driver does not download or bundle a browser for you.
 
-```rust,no_run
-use spatie_pdf::{PdfBuilder, Format, drivers::{ChromeConfig, ChromeDriver}};
+Set the driver on your application's default builder:
 
-let driver = ChromeDriver::trusted_network(ChromeConfig {
-    binary: "/usr/bin/chromium".into(),
-    ..Default::default()
-});
-PdfBuilder::new(driver).html("<h1>Invoice</h1>")
-    .format(Format::A4).save("invoice.pdf")?;
+```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# let (mut pdf, _) = app::setup();
+use spatie_pdf::drivers::{ChromeConfig, ChromeDriver};
+
+pdf.defaults(pdf.builder().set_driver(
+    ChromeDriver::trusted_network(ChromeConfig::default()),
+));
+# assert!(pdf.html("Invoice").generate_pdf_content()?.starts_with(b"%PDF-"));
+# Ok::<(), spatie_pdf::Error>(())
+```
+
+That's it. Your existing PDF code will now use the Chrome driver:
+
+```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# let (pdf, fake) = app::setup();
+# let invoice = app::Invoice::factory().create();
+use serde_json::json;
+use spatie_pdf::Format;
+
+pdf.view("pdfs.invoice", json!({"invoice": invoice}))
+    .format(Format::A4)
+    .save("invoice.pdf")?;
+# fake.assert_view_is("pdfs.invoice");
+# fake.assert_saved(|_, path| path == "invoice.pdf");
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
 ## Supported options
 
-The Chrome driver supports format, custom paper size, margins, orientation, scale, page ranges, headers, footers and readiness. Current Chromium also supports tagged PDFs and document outlines through DevTools flags. Unsupported browser versions return an error instead of silently ignoring those flags.
+The Chrome driver supports the following PDF options:
+
+- `format()` for paper format (A4, Letter, Legal, etc.)
+- `paper_size()` for custom paper dimensions
+- `margins()` for page margins
+- `landscape()` / `orientation()` for page orientation
+- `scale()` for page rendering scale
+- `page_ranges()` for specific pages to include
+- `header_view()` / `header_html()` for page headers
+- `footer_view()` / `footer_html()` for page footers
+
+It also supports readiness waiting. Current Chromium supports tagged PDFs and document outlines through DevTools flags. Unsupported browser versions return an error instead of silently ignoring those flags.
 
 ## Configuration
 
-`ChromeConfig` contains `binary`, `no_sandbox`, `startup_timeout`, `operation_timeout`, `flags` and `environment`. Timeouts use `Duration`. Each render creates a fresh temporary profile and closes the browser on success or error. Persistent user profiles are deliberately not shared between renders.
+The Chrome driver accepts these configuration options:
 
-Keep `no_sandbox` false unless your already isolated worker cannot use Chromium's sandbox.
+```rust
+use spatie_pdf::drivers::ChromeConfig;
+use std::time::Duration;
+
+let config = ChromeConfig {
+    binary: "/usr/bin/google-chrome-stable".into(),
+    no_sandbox: false,
+    startup_timeout: Duration::from_secs(30),
+    operation_timeout: Duration::from_millis(5000),
+    flags: vec![],
+    environment: Default::default(),
+};
+# assert!(!config.no_sandbox);
+# assert_eq!(config.operation_timeout.as_millis(), 5000);
+```
+
+- **binary**: The path to the Chrome or Chromium executable. Defaults to `chromium` on `$PATH`; configure the path on macOS and Windows.
+- **no_sandbox**: Disables Chrome's sandbox. Keep this false unless your already isolated worker cannot use Chromium's sandbox.
+- **startup_timeout**: Maximum time to wait for Chrome to start. Defaults to 30 seconds.
+- **operation_timeout**: Maximum time to wait for Chrome operations, including setting HTML and generating PDF output. Defaults to 30 seconds.
+- **flags**: Additional Chrome command-line flags.
+- **environment**: Environment variables passed to the Chrome process.
+
+A fresh temporary profile is used for every render. Persistent user profiles are deliberately not shared between renders, and there is no separate HTML-loading timeout.
 
 ## Using Chrome for specific PDFs only
 
-Register the driver on your factory with `register_driver("chrome", driver)`, then use `factory.driver("chrome")?` to start a builder with that driver. You can also call `set_driver` on an existing builder.
+If you want to use another driver as your default but switch to Chrome for specific PDFs, use the `driver` method. Register the configured driver with `pdf.register_driver("chrome", driver)` during application setup:
+
+```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# let (mut pdf, fake) = app::setup();
+# pdf.register_driver("chrome", spatie_pdf::drivers::ChromeDriver::trusted_network(Default::default()));
+# let invoice = app::Invoice::factory().create();
+use serde_json::json;
+use spatie_pdf::Format;
+
+pdf.driver("chrome")?
+    .view("pdfs.invoice", json!({"invoice": invoice}))
+    .format(Format::A4)
+    .save("invoice.pdf")?;
+# fake.assert_saved(|pdf, path| path == "invoice.pdf" && pdf.document.options.format == Some(Format::A4));
+# Ok::<(), spatie_pdf::Error>(())
+```
 
 ## Limitations
 
 - Chrome can load URLs and local resources from supplied HTML. `trusted_network` is an explicit acknowledgement, not an SSRF filter. Run untrusted documents in an isolated worker with restricted filesystem and egress.
-- Browser executable names are platform-specific. The default is `chromium` on `$PATH`; configure the path on macOS and Windows.
-- Puppeteer-specific overrides are rejected. Use `ChromeConfig` for process configuration or the Browsershot driver for Puppeteer options.
+- In Docker or other locked-down environments, you may need to enable `no_sandbox`.
+- This driver only documents and exposes the options supported by this package. If you need deeper Chromium customization, use the Browsershot driver instead.
+- Puppeteer-specific overrides are rejected. Use `ChromeConfig` for process configuration.

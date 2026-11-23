@@ -8,18 +8,36 @@ You can set the default options for every PDF by configuring the default builder
 Typically, you would do this in the `boot` method of a service provider.
 
 ```rust
-use spatie_pdf::{PdfBuilder, PdfFactory, Format, testing::FakeDriver};
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# let (mut pdf, _) = app::setup();
+use serde_json::json;
+use spatie_pdf::Format;
 
-let factory = PdfFactory::new(PdfBuilder::new(FakeDriver)
-    .header_html("<div>My header</div>")
+pdf.defaults(pdf.builder()
+    .header_view("pdf.header", json!({}))
     .format(Format::A3));
-
-let a3 = factory.html("<h1>Hello world</h1>");
-let a4 = factory.html("<h1>Hello world</h1>").format(Format::A4);
-assert_eq!(a3.document.options.format, Some(Format::A3));
-assert_eq!(a4.document.options.format, Some(Format::A4));
+# assert_eq!(pdf.builder().document.options.format, Some(Format::A3));
+# assert_eq!(pdf.builder().document.header_view.unwrap().name, "pdf.header");
 ```
 
-With this code, every PDF generated through this factory will have the header and will be rendered in A3 format.
+With this code, every PDF generated through this factory will have the `pdf.header` view as header and will be rendered in A3 format.
 
-Of course, you can still override these defaults when generating a PDF. Each builder owns a clone of its defaults. Defaults are application-local, never process-global.
+Of course, you can still override these defaults when generating a PDF.
+
+```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# let (mut pdf, fake) = app::setup();
+# pdf.defaults(pdf.builder().format(spatie_pdf::Format::A3));
+use spatie_pdf::Format;
+
+pdf.html("<h1>Hello world</h1>").save("my-a3-pdf.pdf")?;
+
+pdf.html("<h1>Hello world</h1>")
+    .format(Format::A4)
+    .save("my-a4-pdf.pdf")?;
+# fake.assert_saved(|pdf, path| path == "my-a3-pdf.pdf" && pdf.document.options.format == Some(Format::A3));
+# fake.assert_saved(|pdf, path| path == "my-a4-pdf.pdf" && pdf.document.options.format == Some(Format::A4));
+# Ok::<(), spatie_pdf::Error>(())
+```
+
+Each builder owns a clone of its defaults. Defaults are application-local, never process-global.

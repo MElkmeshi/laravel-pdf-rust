@@ -22,6 +22,10 @@ use std::{
     time::Duration,
 };
 
+#[allow(dead_code)]
+#[path = "fixtures/docs.rs"]
+mod docs;
+
 #[derive(Clone)]
 struct CountingDriver {
     calls: Arc<AtomicUsize>,

@@ -3,20 +3,61 @@ title: Responding with PDFs
 weight: 2
 ---
 
-In a controller, you can create and return a PDF by using the `pdf()` helper function.
+In a controller, you can create and return a PDF using your application's `PdfFactory`. The controller stores the factory as `self.pdf`; `Invoice` is your application model.
 
-```rust,no_run
-use spatie_pdf::{pdf, drivers::{ChromeConfig, ChromeDriver}};
+```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# use app::Invoice;
+use serde_json::json;
+use spatie_laravel_contracts::output::Response;
+use spatie_pdf::{PdfFactory, Result};
 
-let response = pdf(ChromeDriver::trusted_network(ChromeConfig::default()))
-    .html("<h1>Invoice #123</h1>")
-    .name("invoice-2023-04-10.pdf")
-    .to_response()?;
+struct DownloadInvoiceController {
+    pdf: PdfFactory,
+}
+
+impl DownloadInvoiceController {
+    fn invoke(&self, invoice: Invoice) -> Result<Response> {
+        self.pdf.view("pdf.invoice", json!({"invoice": invoice}))
+            .name("invoice-2023-04-10.pdf")
+            .to_response()
+    }
+}
+# let (pdf, fake) = app::setup();
+# let response = DownloadInvoiceController { pdf }.invoke(Invoice::factory().create())?;
+# assert_eq!(response.status(), 200);
+# fake.assert_responded_with_pdf(|pdf| !pdf.download && pdf.document.name == "invoice-2023-04-10.pdf");
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
 By default, the PDF will be inlined in the browser. This means that the PDF will be displayed in the browser if the browser supports it. If the user tries to download the PDF, it will be named "invoice-2023-04-10.pdf". We recommend that you always name your PDFs.
 
 If you want to force the PDF to be downloaded, you can use the `download()` method before `to_response()`.
+
+```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# use app::Invoice;
+use serde_json::json;
+use spatie_laravel_contracts::output::Response;
+use spatie_pdf::{PdfFactory, Result};
+
+struct DownloadInvoiceController {
+    pdf: PdfFactory,
+}
+
+impl DownloadInvoiceController {
+    fn invoke(&self, invoice: Invoice) -> Result<Response> {
+        self.pdf.view("pdf.invoice", json!({"invoice": invoice}))
+            .name("invoice-2023-04-10.pdf")
+            .download()
+            .to_response()
+    }
+}
+# let (pdf, fake) = app::setup();
+# let response = DownloadInvoiceController { pdf }.invoke(Invoice::factory().create())?;
+# assert_eq!(response.status(), 200);
+# fake.assert_responded_with_pdf(|pdf| pdf.download && pdf.document.name == "invoice-2023-04-10.pdf");
+# Ok::<(), spatie_pdf::Error>(())
+```
 
 The result is an `http::Response<Vec<u8>>`. Applications can also accept the framework `Responsable` trait. Custom headers use a typed `http::HeaderMap`; filenames are safely encoded for `Content-Disposition`.

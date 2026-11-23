@@ -34,6 +34,11 @@ for name, expected in inventory["pages"].items():
         continue
     text = path.read_text()
     frontmatter, headings = structure(text)
+    if name == "_index.md" and not (
+        re.search(r"^title: v1$", frontmatter, re.M)
+        and re.search(r"^branch: main$", frontmatter, re.M)
+    ):
+        errors.append("_index.md: main must be labeled v1")
     if name != "_index.md" and frontmatter != expected["frontmatter"]:
         errors.append(f"{name}: PHP page title/weight changed")
     if not all(heading in headings for heading in expected["headings"]):
@@ -46,8 +51,8 @@ for name, expected in inventory["pages"].items():
             errors.append(f"{name}: unadapted or untyped fence {language!r}")
         if language.startswith("rust"):
             rust_fences += 1
-            if language not in ("rust", "rust,no_run"):
-                errors.append(f"{name}: Rust snippet must execute or compile, not skip")
+            if language != "rust":
+                errors.append(f"{name}: Rust snippet must execute, not just compile or skip")
             if f'../docs/{name}' not in includes:
                 errors.append(f"{name}: Rust snippet not included in doctests")
 

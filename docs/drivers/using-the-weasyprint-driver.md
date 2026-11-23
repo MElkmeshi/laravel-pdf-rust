@@ -7,31 +7,95 @@ The WeasyPrint driver uses [WeasyPrint](https://doc.courtbouillon.org/weasyprint
 
 Unlike the Browsershot and Cloudflare drivers, it does not use a headless browser. Unlike DOMPDF, it supports modern CSS features beyond CSS 2.1.
 
+It sits in a sweet spot between the two: no browser required, but with much better CSS support than DOMPDF.
+
 ## Getting started
 
 First, install WeasyPrint on your system. Follow the [official installation guide](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html) for your operating system.
 
-```rust,no_run
-use spatie_pdf::{PdfBuilder, Format, drivers::WeasyPrintDriver};
+Set the driver on your application's default builder:
 
-PdfBuilder::new(WeasyPrintDriver::default())
-    .html("<h1>Invoice</h1>")
+```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# let (mut pdf, _) = app::setup();
+use spatie_pdf::drivers::WeasyPrintDriver;
+
+pdf.defaults(pdf.builder().set_driver(WeasyPrintDriver::default()));
+# assert!(pdf.html("Invoice").generate_pdf_content()?.starts_with(b"%PDF-"));
+# Ok::<(), spatie_pdf::Error>(())
+```
+
+That's it. Your existing PDF code will now use WeasyPrint for generation:
+
+```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# let (pdf, fake) = app::setup();
+# let invoice = app::Invoice::factory().create();
+use serde_json::json;
+use spatie_pdf::Format;
+
+pdf.view("pdfs.invoice", json!({"invoice": invoice}))
     .format(Format::A4)
     .save("invoice.pdf")?;
+# fake.assert_view_is("pdfs.invoice");
+# fake.assert_saved(|_, path| path == "invoice.pdf");
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
 ## Supported options
 
-The WeasyPrint driver supports format, custom paper dimensions, margins, orientation, repeating headers and footers, and CSS page counters. Tagged output requires a WeasyPrint version with `--pdf-tags`. Heading bookmarks are produced by WeasyPrint by default.
+The WeasyPrint driver supports the following PDF options:
+
+- `format()` for paper format (A4, Letter, etc.)
+- `paper_size()` for custom paper dimensions
+- `margins()` for page margins (injected as `@page` CSS)
+- `landscape()` / `orientation()` for page orientation
+- `header_html()` / `header_view()` for repeating page headers via CSS Paged Media
+- `footer_html()` / `footer_view()` for repeating page footers via CSS Paged Media
+
+Tagged output requires a WeasyPrint version with `--pdf-tags`. Heading bookmarks are produced by WeasyPrint by default.
 
 ## Configuration
 
-The driver contains a `binary` path (defaults to `weasyprint` on `$PATH`), `timeout` (30 seconds), and additional CLI `arguments`. The process receives HTML through stdin, not a shell command. The adapter creates a private temporary stylesheet and deletes it after the render.
+The WeasyPrint driver accepts these configuration options:
+
+```rust
+use spatie_pdf::drivers::WeasyPrintDriver;
+use std::time::Duration;
+
+let driver = WeasyPrintDriver {
+    binary: "weasyprint".into(),
+    timeout: Duration::from_secs(10),
+    ..Default::default()
+};
+# assert_eq!(driver.timeout.as_secs(), 10);
+```
+
+- **binary**: Path to the WeasyPrint binary. Defaults to `weasyprint`, which uses the system `$PATH`.
+- **timeout**: Maximum time for PDF generation. Defaults to 30 seconds in Rust, rather than PHP's 10.
+- **arguments**: Additional CLI arguments.
+
+The process receives HTML through stdin, not a shell command. The adapter creates a private temporary stylesheet and deletes it after the render.
 
 ## Using WeasyPrint for specific PDFs only
 
-Register it with `factory.register_driver("weasyprint", driver)`, then use `factory.driver("weasyprint")?` for the PDFs that need it.
+If you want to use another driver as your default but switch to WeasyPrint for specific PDFs, use the `driver` method. Register it with `pdf.register_driver("weasyprint", driver)` during application setup:
+
+```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# let (mut pdf, fake) = app::setup();
+# pdf.register_driver("weasyprint", spatie_pdf::drivers::WeasyPrintDriver::default());
+# let invoice = app::Invoice::factory().create();
+use serde_json::json;
+use spatie_pdf::Format;
+
+pdf.driver("weasyprint")?
+    .view("pdfs.invoice", json!({"invoice": invoice}))
+    .format(Format::A4)
+    .save("invoice.pdf")?;
+# fake.assert_saved(|_, path| path == "invoice.pdf");
+# Ok::<(), spatie_pdf::Error>(())
+```
 
 ## How headers and footers work
 

@@ -87,22 +87,33 @@ In your project, you need to save a view with content like this. In this view, w
 </html>
 ```
 
-In your app, you can add a controller like this. The application's view renderer resolves `pdf.invoice` to the view above.
+In your app, you can add a controller like this. The above view is saved in `resources/views/pdf/invoice`. Your application's view renderer resolves `pdf.invoice` to it.
 
-```rust,no_run
+```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
 use spatie_pdf::{PdfFactory, Result};
 use spatie_laravel_contracts::output::Response;
 use serde_json::json;
 
-fn download_invoice(pdf: &PdfFactory) -> Result<Response> {
-    pdf.view("pdf.invoice", json!({
-        "invoiceNumber": "1234",
-        "customerName": "Grumpy Cat",
-    }))
-    .name("invoice.pdf")
-    .download()
-    .to_response()
+struct DownloadInvoiceController {
+    pdf: PdfFactory,
 }
+
+impl DownloadInvoiceController {
+    fn invoke(&self) -> Result<Response> {
+        self.pdf.view("pdf.invoice", json!({
+            "invoiceNumber": "1234",
+            "customerName": "Grumpy Cat",
+        }))
+        .to_response()
+    }
+}
+# let (pdf, fake) = app::setup();
+# let response = DownloadInvoiceController { pdf }.invoke()?;
+# assert_eq!(response.status(), 200);
+# fake.assert_view_has("invoiceNumber", &json!("1234"));
+# fake.assert_view_has("customerName", &json!("Grumpy Cat"));
+# Ok::<(), spatie_pdf::Error>(())
 ```
 
-When you hit that controller, a formatted PDF will be downloaded. Prefer precompiled CSS for production so rendering does not depend on a public CDN. When scripts load content asynchronously, use an explicit readiness signal.
+When you hit that controller, a formatted PDF will be displayed in the browser. Use `name(...).download()` before `to_response()` to force a download. Prefer precompiled CSS for production so rendering does not depend on a public CDN. When scripts load content asynchronously, use an explicit readiness signal.

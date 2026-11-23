@@ -5,31 +5,47 @@ weight: 1
 
 This package can be used to create PDFs from HTML. In an application the easiest way to generate some HTML is to use a view.
 
-Here's an example where we are going to create a PDF from a view. Supply your application's `ViewRenderer`; the package does not implement a template language.
+Here's an example where we are going to create a PDF from a view.
 
-```rust,no_run
-use serde_json::{Value, json};
-use spatie_laravel_contracts::output::ViewRenderer;
-use spatie_pdf::{PdfBuilder, drivers::{ChromeConfig, ChromeDriver}};
+```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# let (pdf, fake) = app::setup();
+use serde_json::json;
 
-struct Views;
-impl ViewRenderer for Views {
-    fn render(&self, name: &str, data: &Value) -> spatie_laravel_contracts::Result<String> {
-        // Delegate to your application's template engine.
-        Ok(format!("<h1>{}: {}</h1>", name, data["invoice"]["number"]))
-    }
-}
-
-PdfBuilder::new(ChromeDriver::trusted_network(ChromeConfig::default()))
-    .views(Views)
-    .view("pdf.invoice", json!({"invoice": {"number": 123}}))
-    .save("invoice.pdf")?;
+pdf.view("pdf.invoice", json!({}))
+    .save("/some/directory/invoice.pdf")?;
+# fake.assert_view_is("pdf.invoice");
+# fake.assert_saved(|_, path| path == "/some/directory/invoice.pdf");
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
 As a second parameter, you can pass data that will be made available in the view. You might use that to pass an invoice to the view.
 
-You can also create a PDF from a string of HTML using `html("<h1>Hello world!!</h1>")`.
+```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# let (pdf, fake) = app::setup();
+# let invoice = app::Invoice::factory().create();
+use serde_json::json;
+
+pdf.view("pdf.invoice", json!({"invoice": invoice}))
+    .save("/some/directory/invoice.pdf")?;
+# fake.assert_view_has("invoice", &json!(invoice));
+# fake.assert_saved(|_, path| path == "/some/directory/invoice.pdf");
+# Ok::<(), spatie_pdf::Error>(())
+```
+
+You can also create a PDF from a string of HTML using the `html` method.
+
+```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# let (pdf, fake) = app::setup();
+pdf.html("<h1>Hello world!!</h1>")
+    .save("/some/directory/invoice.pdf")?;
+# fake.assert_see(&["Hello world!!"]);
+# Ok::<(), spatie_pdf::Error>(())
+```
+
+In these examples, `pdf` is your application's configured `PdfFactory`, with a driver and `ViewRenderer` supplied during [setup](../installation-setup.md). The application owns the views and values such as `invoice`. `json!({})` passes no view data. Rust examples use `?` to return errors to the caller.
 
 ## Using JavaScript
 
@@ -43,3 +59,15 @@ When using a browser-based driver (Browsershot, Cloudflare, Gotenberg or Chrome)
 ```
 
 The text `hello` will be visible in the PDF. For asynchronous work, [wait for readiness](../advanced-usage/waiting-for-readiness.md).
+
+```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# let (pdf, fake) = app::setup();
+# let path_to_pdf = "invoice.pdf";
+use serde_json::json;
+
+pdf.view("your-view", json!({})).save(path_to_pdf)?;
+# fake.assert_view_is("your-view");
+# fake.assert_saved(|_, path| path == path_to_pdf);
+# Ok::<(), spatie_pdf::Error>(())
+```

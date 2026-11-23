@@ -17,24 +17,73 @@ This approach was inspired by this tweet by [Dries Vints](https://x.com/driesvin
 
 Read the account ID and API token from application configuration:
 
-```rust,no_run
-use spatie_pdf::{PdfBuilder, Format, Result, drivers::CloudflareDriver};
+```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# let (mut pdf, _) = app::setup();
+# let account_id = "your-account-id";
+# let api_token = "your-api-token";
+use spatie_pdf::drivers::CloudflareDriver;
 
-fn invoice(account: &str, token: &str) -> Result<()> {
-    PdfBuilder::new(CloudflareDriver::new(account, token)?)
-        .html("<h1>Invoice</h1>")
-        .format(Format::A4)
-        .save("invoice.pdf")
-}
+pdf.defaults(pdf.builder().set_driver(
+    CloudflareDriver::new(account_id, api_token)?,
+));
+# assert!(pdf.html("Invoice").generate_pdf_content()?.starts_with(b"%PDF-"));
+# Ok::<(), spatie_pdf::Error>(())
+```
+
+That's it. Your existing PDF code will now use Cloudflare for generation:
+
+```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# let (pdf, fake) = app::setup();
+# let invoice = app::Invoice::factory().create();
+use serde_json::json;
+use spatie_pdf::Format;
+
+pdf.view("pdfs.invoice", json!({"invoice": invoice}))
+    .format(Format::A4)
+    .save("invoice.pdf")?;
+# fake.assert_view_is("pdfs.invoice");
+# fake.assert_saved(|_, path| path == "invoice.pdf");
+# Ok::<(), spatie_pdf::Error>(())
 ```
 
 ## Supported options
 
-The Cloudflare driver supports format, custom paper dimensions, margins, tagged PDFs, document outlines, scale, page ranges, orientation, headers and footers. Custom paper size uses `@page` CSS and `preferCSSPageSize` rather than unsupported width and height fields.
+The Cloudflare driver supports the following PDF options:
+
+- `format()` for paper format (A4, Letter, etc.)
+- `paper_size()` for custom paper dimensions
+- `margins()` for page margins
+- `tagged()` to generate tagged (accessible) PDF
+- `document_outline()` to generate a document outline (bookmarks)
+- `landscape()` / `orientation()` for page orientation
+- `header_view()` / `header_html()` for page headers
+- `footer_view()` / `footer_html()` for page footers
+
+Scale and page ranges are also supported. Custom paper size uses `@page` CSS and `preferCSSPageSize` rather than unsupported width and height fields.
 
 ## Using Cloudflare for specific PDFs only
 
-Register a configured driver with `factory.register_driver("cloudflare", driver)`, then use `factory.driver("cloudflare")?`. Make sure you have the Cloudflare credentials configured, even if Cloudflare is not the default driver.
+If you want to use Browsershot as your default driver but switch to Cloudflare for specific PDFs, you can use the `driver` method. Register a configured driver with `pdf.register_driver("cloudflare", driver)` during application setup:
+
+```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# let (mut pdf, fake) = app::setup();
+# pdf.register_driver("cloudflare", spatie_pdf::drivers::CloudflareDriver::new("your-account-id", "your-api-token")?);
+# let invoice = app::Invoice::factory().create();
+use serde_json::json;
+use spatie_pdf::Format;
+
+pdf.driver("cloudflare")?
+    .view("pdfs.invoice", json!({"invoice": invoice}))
+    .format(Format::A4)
+    .save("invoice.pdf")?;
+# fake.assert_saved(|pdf, path| path == "invoice.pdf" && pdf.document.options.format == Some(Format::A4));
+# Ok::<(), spatie_pdf::Error>(())
+```
+
+Make sure you have the Cloudflare credentials configured, even if Cloudflare is not the default driver.
 
 ## Limits
 
@@ -46,4 +95,3 @@ Check the [Cloudflare Browser Run limits page](https://developers.cloudflare.com
 - Explicit readiness waiting is not supported by this adapter.
 - JavaScript execution depends on Cloudflare's Browser Run API behavior. Complex scripts may behave differently than in a local Chromium instance.
 - Redirects are not followed. HTTP errors contain the status, not potentially sensitive response bodies.
-- The local test suite verifies the HTTP protocol against a fixture. A live credentialed render has not been claimed.
