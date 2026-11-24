@@ -25,8 +25,9 @@ def structure(text):
 
 
 actual = {str(path.relative_to(root / "docs")) for path in (root / "docs").rglob("*.md")}
-if actual != set(inventory["pages"]):
-    errors.append(f"page inventory differs: {actual ^ set(inventory['pages'])}")
+expected_pages = set(inventory["pages"]) | {"testing.md"}
+if actual != expected_pages:
+    errors.append(f"page inventory differs: {actual ^ expected_pages}")
 rust_fences = 0
 for name, expected in inventory["pages"].items():
     path = root / "docs" / name
@@ -69,4 +70,4 @@ for path in [root / "README.md", root / "PARITY.md", *(root / "docs").rglob("*.m
 
 if errors:
     sys.exit("\n".join(errors))
-print(f"Docs: {len(actual)} PHP page paths, titles/weights and headings retained; {rust_fences} Rust examples covered")
+print(f"Docs: {len(inventory['pages'])} PHP page paths, titles/weights and headings retained; testing guide present; {rust_fences} Rust examples covered")

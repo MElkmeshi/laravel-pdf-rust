@@ -6,6 +6,12 @@ rust-version = "1.89"
 license = "MIT"
 description = "Create PDFs from HTML and application views"
 publish = false
+authors = ["Spatie <info@spatie.be>"]
+repository = "https://github.com/spatie/laravel-pdf-rust"
+documentation = "https://github.com/spatie/laravel-pdf-rust/tree/main/docs"
+readme = "README.md"
+keywords = ["spatie", "pdf"]
+categories = ["development-tools"]
 
 [dependencies]
 spatie-laravel-contracts = { path = "framework/crates/contracts" }
