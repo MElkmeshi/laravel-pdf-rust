@@ -1,4 +1,4 @@
-# PDF
+# Create PDFs in Laravel apps
 
 [![Tests](https://img.shields.io/github/actions/workflow/status/spatie/laravel-pdf-rust/ci.yml?branch=main&style=flat-square)](https://github.com/spatie/laravel-pdf-rust/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE.md)
