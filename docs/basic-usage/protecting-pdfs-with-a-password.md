@@ -57,7 +57,7 @@ Links, the document tag tree, and metadata set with `meta` are preserved. Permis
 
 ## Supported drivers
 
-Encryption is applied as a post-processing step, so it works with any driver that produces a PDF supported by `lopdf`, including compressed object streams. This is broader than the PHP default encrypter. See [PARITY.md](../../PARITY.md).
+Encryption is applied as a post-processing step, so it works with any driver that produces a PDF supported by `lopdf`, including compressed object streams. This is broader than the PHP default encrypter. See [PARITY.md](https://github.com/spatie/laravel-pdf-rust/blob/main/PARITY.md).
 
 ## Decrypting a PDF
 

@@ -14,4 +14,4 @@ The scripts check the package and bundled framework. They run formatting, strict
 
 Install `cargo-audit` with `cargo install cargo-audit --locked`. Advisory checks require network access to the RustSec database. CI runs stable checks on Linux, macOS and Windows, with separate MSRV and security audit jobs on Linux.
 
-External renderer tests remain opt-in. See the [README renderer test instructions](../README.md) for Chromium, WeasyPrint and PHP dependencies and the verified integrations in [PARITY.md](../PARITY.md).
+External renderer tests remain opt-in. See the [README renderer test instructions](https://github.com/spatie/laravel-pdf-rust/blob/main/README.md#renderer-tests) for Chromium, WeasyPrint and PHP dependencies and the verified integrations in [PARITY.md](https://github.com/spatie/laravel-pdf-rust/blob/main/PARITY.md).

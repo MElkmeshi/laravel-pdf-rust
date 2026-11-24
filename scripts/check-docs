@@ -65,8 +65,11 @@ for path in [root / "README.md", root / "PARITY.md", *(root / "docs").rglob("*.m
         parsed = urlsplit(target)
         if parsed.scheme or not parsed.path:
             continue
-        if not (path.parent / unquote(parsed.path)).is_file():
+        resolved = (path.parent / unquote(parsed.path)).resolve()
+        if not resolved.is_file():
             errors.append(f"{path.relative_to(root)}: broken local link {target}")
+        elif path.is_relative_to(root / "docs") and not resolved.is_relative_to(root / "docs"):
+            errors.append(f"{path.relative_to(root)}: use a GitHub URL for repository-root link {target}")
 
 if errors:
     sys.exit("\n".join(errors))
