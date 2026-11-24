@@ -28,7 +28,9 @@ fn response(response: reqwest::Result<Response>, limit: u64) -> Result<Vec<u8>> 
         )));
     }
     let mut bytes = Vec::new();
-    response.take(limit + 1).read_to_end(&mut bytes)?;
+    response
+        .take(limit.saturating_add(1))
+        .read_to_end(&mut bytes)?;
     if bytes.len() as u64 > limit {
         return Err(Error::Backend("PDF service exceeded response limit".into()));
     }

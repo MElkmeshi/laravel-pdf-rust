@@ -120,6 +120,19 @@ fn gotenberg_sends_real_multipart_files_options_auth_and_readiness() -> Result<(
 }
 
 #[test]
+fn http_response_limits_accept_the_full_u64_range_and_exact_pdf_size() -> Result<()> {
+    let expected = testing::dummy_pdf()?;
+    for limit in [expected.len() as u64, u64::MAX] {
+        let (url, request) = server(200, expected.clone());
+        let mut driver = GotenbergDriver::new(url);
+        driver.max_bytes = limit;
+        assert_eq!(PdfBuilder::new(driver).generate_pdf_content()?, expected);
+        request.join().unwrap();
+    }
+    Ok(())
+}
+
+#[test]
 fn http_failures_are_redacted_and_invalid_or_oversized_pdfs_are_rejected() -> Result<()> {
     let (url, request) = server(500, b"secret-token-in-body".to_vec());
     let error = PdfBuilder::new(CloudflareDriver::new("account", "secret-token")?.endpoint(url))
