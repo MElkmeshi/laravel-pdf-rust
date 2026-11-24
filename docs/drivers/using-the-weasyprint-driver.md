@@ -72,7 +72,7 @@ let driver = WeasyPrintDriver {
 ```
 
 - **binary**: Path to the WeasyPrint binary. Defaults to `weasyprint`, which uses the system `$PATH`.
-- **timeout**: Maximum time for PDF generation. Defaults to 30 seconds in Rust, rather than PHP's 10.
+- **timeout**: Maximum time for PDF generation. Defaults to 30 seconds.
 - **arguments**: Additional CLI arguments.
 
 The process receives HTML through stdin, not a shell command. The adapter creates a private temporary stylesheet and deletes it after the render.

@@ -17,11 +17,11 @@ composer require dompdf/dompdf
 
 Supply the absolute path to `vendor/autoload.php` to the PHP bridge.
 
-## Browsershot driver (default)
+## Browsershot driver
 
 The Browsershot driver uses [Browsershot](https://spatie.be/docs/browsershot) under the hood to generate PDFs. You can find the necessary requirements [here](https://spatie.be/docs/browsershot/v4/requirements). This includes Node.js and a Chrome/Chromium binary.
 
-The PHP package defaults to Browsershot. The Rust package requires an explicit driver. To use Browsershot, also install PHP 8.2+ and `composer require spatie/browsershot`.
+Select a driver explicitly. To use Browsershot, also install PHP 8.2+ and `composer require spatie/browsershot`.
 
 ## Gotenberg driver
 

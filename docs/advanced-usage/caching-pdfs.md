@@ -206,7 +206,7 @@ This version delegates to the default; replace its method body with your caching
 
 ## Caching and `withBrowsershot()`
 
-A closure passed to `browser_options` can change the output. In Rust it runs immediately and produces serializable options, so those options are included in the cache key. Unlike the PHP callback, it does not require an explicit key. You can still pass one:
+A closure passed to `browser_options` can change the output. It runs immediately and produces serializable options, so those options are included in the cache key. You can also pass an explicit key:
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }

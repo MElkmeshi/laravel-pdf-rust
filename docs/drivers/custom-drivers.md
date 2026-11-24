@@ -80,7 +80,3 @@ pdf.defaults(pdf.builder().set_driver(driver));
 # assert!(pdf.html("Invoice").generate_pdf_content()?.starts_with(b"%PDF-"));
 # Ok::<(), spatie_pdf::Error>(())
 ```
-
-## Community drivers
-
-No community Rust drivers are listed yet. Existing PHP drivers are not Rust trait implementations; adapt them explicitly at a process or HTTP boundary.

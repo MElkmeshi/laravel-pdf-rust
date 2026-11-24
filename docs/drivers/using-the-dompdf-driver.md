@@ -120,4 +120,4 @@ If you need repeating headers and footers on every page, consider using the Brow
 
 - DOMPDF supports CSS 2.1 and some CSS 3, not JavaScript, grid or full flexbox.
 - Browser-only settings (scale, ranges, tags, outline, readiness and Puppeteer overrides) return an error.
-- This adapter deliberately uses the real PHP engine; it is not a pure-Rust reimplementation of DOMPDF. See [PARITY.md](https://github.com/spatie/laravel-pdf-rust/blob/main/PARITY.md).
+- This adapter executes the installed DOMPDF engine through PHP.

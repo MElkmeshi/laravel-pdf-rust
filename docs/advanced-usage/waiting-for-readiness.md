@@ -71,7 +71,7 @@ pdf.view("pdf.report", json!({}))
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
-A timeout returns an error, never an incomplete document. This intentionally fixes the PHP native Chrome driver's silent timeout.
+A timeout returns an error, never an incomplete document.
 
 ## Driver support
 

@@ -36,9 +36,7 @@ The options override the mapped PDF defaults, allowing you to modify or override
 
 ## Advanced Browsershot Configuration
 
-PHP's `withBrowsershot` also accepts arbitrary method calls, such as disabling web security and allowing file access from files. These flags are commonly needed when your PDF templates reference local assets (CSS, images, fonts) or when you need to bypass CORS restrictions during PDF generation. Without these flags, Chrome might block access to local resources, causing missing styles or images in your PDFs.
-
-Arbitrary PHP callbacks and process flags are not sent across the Rust bridge. For a Browsershot method not exposed by the bridge, implement an application `PdfDriver`, or extend the reviewed bridge. Do not use shell interpolation or evaluate serialized executable code. Treat disabled browser security as a worker-isolation decision, not a per-request default.
+For browser operations not exposed by the bridge, implement an application `PdfDriver`, or extend the reviewed bridge. Keep local assets available to the renderer without disabling browser security. Do not use shell interpolation or evaluate serialized executable code. Treat disabled browser security as a worker-isolation decision, not a per-request default.
 
 ## Testing your Browsershot configuration
 

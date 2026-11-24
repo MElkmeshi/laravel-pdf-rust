@@ -24,7 +24,7 @@ composer require spatie/browsershot
 
 You'll also need to install the required dependencies for Browsershot to work. You can find the instructions [here](https://spatie.be/docs/browsershot/v4/requirements).
 
-Browsershot is the PHP package's default, not an implicit Rust dependency. Use `PhpBridgeDriver::new(PhpEngine::Browsershot, autoload)` to select it, passing your application's Composer autoloader.
+Use `PhpBridgeDriver::new(PhpEngine::Browsershot, autoload)` to select this driver, passing your application's Composer autoloader. Other drivers do not require the Browsershot bridge.
 
 ### Cloudflare driver
 
@@ -79,7 +79,7 @@ See [Using the Chrome driver](drivers/using-the-chrome-driver.md) for more detai
 
 ## Laravel Boost
 
-The PHP package's Boost integration does not run in Rust applications.
+Use your editor's Rust language support for completion and diagnostics.
 
 ## Publishing the config file
 

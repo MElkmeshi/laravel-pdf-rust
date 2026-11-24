@@ -5,9 +5,9 @@ weight: 1
 
 PDF supports configuration-based customization, allowing you to set default options that apply to all PDF generation in your application.
 
-## Publishing the Configuration File
+## Registering configuration
 
-Configuration is application-owned data, not a generated PHP file. There is no vendor-publish command. Register `PdfServiceProvider` with your application to merge the `pdf` namespace and bind an application-local `PdfFactory`.
+Configuration is application-owned data. Register `PdfServiceProvider` with your application to merge the `pdf` namespace and bind an application-local `PdfFactory`.
 
 ## Selecting a Driver
 
@@ -125,7 +125,7 @@ let driver = WeasyPrintDriver {
 ```
 
 - **binary**: Path to the WeasyPrint binary. Defaults to `weasyprint` (found via `$PATH`).
-- **timeout**: Maximum time for PDF generation. Defaults to 30 seconds in Rust, rather than PHP's 10.
+- **timeout**: Maximum time for PDF generation. Defaults to 30 seconds.
 
 Additional arguments can be passed through the driver's `arguments` field.
 
