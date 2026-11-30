@@ -4,7 +4,8 @@ use spatie_pdf::{
 };
 use std::path::PathBuf;
 
-fn main() -> Result<()> {
+#[tokio::main]
+async fn main() -> Result<()> {
     let path = std::env::args_os()
         .nth(1)
         .map(PathBuf::from)
@@ -37,7 +38,7 @@ fn main() -> Result<()> {
         .header_html("<div style='font:12px sans-serif;width:100%;padding:0 20mm'>SPATIE / INVOICES</div>")
         .footer_html(format!("<div style='font:11px sans-serif;width:100%;padding:0 20mm'>Invoice #391 · Page {PAGE_NUMBER} of {TOTAL_PAGES}</div>"))
         .meta(PdfMetadata { title: Some("Invoice #391".into()), author: Some("Spatie".into()), ..Default::default() })
-        .tagged().document_outline().wait_until_ready().save(&path)?;
+        .tagged().document_outline().wait_until_ready().save(&path).await?;
     println!("Saved {}", path.display());
     Ok(())
 }

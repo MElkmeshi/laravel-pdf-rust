@@ -26,14 +26,17 @@ Call `wait_until_ready()` on the builder. The PDF will be captured only after `w
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
 # let report = app::Report;
 use serde_json::json;
 
 pdf.view("pdf.report", json!({"report": report}))
     .wait_until_ready()
-    .save("report.pdf")?;
+    .save("report.pdf").await?;
 # fake.assert_saved(|pdf, path| path == "report.pdf" && pdf.request.options.readiness.as_ref().unwrap().expression == "window.pdfReady === true");
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -43,14 +46,17 @@ If you prefer your own readiness condition, pass any JavaScript expression that 
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
 use serde_json::json;
 use std::time::Duration;
 
 pdf.view("pdf.report", json!({}))
     .wait_for("window.charts.every(chart => chart.rendered)", Duration::from_secs(30))
-    .save("report.pdf")?;
+    .save("report.pdf").await?;
 # fake.assert_saved(|pdf, _| pdf.request.options.readiness.as_ref().unwrap().expression == "window.charts.every(chart => chart.rendered)");
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -60,14 +66,17 @@ By default the renderer waits up to 30 seconds. You can pass a custom timeout as
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
 use serde_json::json;
 use std::time::Duration;
 
 pdf.view("pdf.report", json!({}))
     .wait_for("window.pdfReady === true", Duration::from_millis(5000))
-    .save("report.pdf")?;
+    .save("report.pdf").await?;
 # fake.assert_saved(|pdf, _| pdf.request.options.readiness.as_ref().unwrap().timeout_ms == 5000);
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 

@@ -17,11 +17,14 @@ Set the driver on your application's default builder:
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (mut pdf, _) = app::setup();
 use spatie_pdf::drivers::WeasyPrintDriver;
 
 pdf.defaults(pdf.builder().set_driver(WeasyPrintDriver::default()));
-# assert!(pdf.html("Invoice").generate_pdf_content()?.starts_with(b"%PDF-"));
+# assert!(pdf.html("Invoice").generate_pdf_content().await?.starts_with(b"%PDF-"));
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -29,6 +32,7 @@ That's it. Your existing PDF code will now use WeasyPrint for generation:
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
 # let invoice = app::Invoice::factory().create();
 use serde_json::json;
@@ -36,9 +40,11 @@ use spatie_pdf::Format;
 
 pdf.view("pdfs.invoice", json!({"invoice": invoice}))
     .format(Format::A4)
-    .save("invoice.pdf")?;
+    .save("invoice.pdf").await?;
 # fake.assert_view_is("pdfs.invoice");
 # fake.assert_saved(|_, path| path == "invoice.pdf");
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -60,6 +66,8 @@ Tagged output requires a WeasyPrint version with `--pdf-tags`. Heading bookmarks
 The WeasyPrint driver accepts these configuration options:
 
 ```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 use spatie_pdf::drivers::WeasyPrintDriver;
 use std::time::Duration;
 
@@ -69,6 +77,9 @@ let driver = WeasyPrintDriver {
     ..Default::default()
 };
 # assert_eq!(driver.timeout.as_secs(), 10);
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
+# Ok::<(), spatie_pdf::Error>(())
 ```
 
 - **binary**: Path to the WeasyPrint binary. Defaults to `weasyprint`, which uses the system `$PATH`.
@@ -83,6 +94,7 @@ If you want to use another driver as your default but switch to WeasyPrint for s
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (mut pdf, fake) = app::setup();
 # pdf.register_driver("weasyprint", spatie_pdf::drivers::WeasyPrintDriver::default());
 # let invoice = app::Invoice::factory().create();
@@ -92,8 +104,10 @@ use spatie_pdf::Format;
 pdf.driver("weasyprint")?
     .view("pdfs.invoice", json!({"invoice": invoice}))
     .format(Format::A4)
-    .save("invoice.pdf")?;
+    .save("invoice.pdf").await?;
 # fake.assert_saved(|_, path| path == "invoice.pdf");
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 

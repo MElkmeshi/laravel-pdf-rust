@@ -19,6 +19,7 @@ Read the account ID and API token from application configuration:
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (mut pdf, _) = app::setup();
 # let account_id = "your-account-id";
 # let api_token = "your-api-token";
@@ -27,7 +28,9 @@ use spatie_pdf::drivers::CloudflareDriver;
 pdf.defaults(pdf.builder().set_driver(
     CloudflareDriver::new(account_id, api_token)?,
 ));
-# assert!(pdf.html("Invoice").generate_pdf_content()?.starts_with(b"%PDF-"));
+# assert!(pdf.html("Invoice").generate_pdf_content().await?.starts_with(b"%PDF-"));
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -35,6 +38,7 @@ That's it. Your existing PDF code will now use Cloudflare for generation:
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
 # let invoice = app::Invoice::factory().create();
 use serde_json::json;
@@ -42,9 +46,11 @@ use spatie_pdf::Format;
 
 pdf.view("pdfs.invoice", json!({"invoice": invoice}))
     .format(Format::A4)
-    .save("invoice.pdf")?;
+    .save("invoice.pdf").await?;
 # fake.assert_view_is("pdfs.invoice");
 # fake.assert_saved(|_, path| path == "invoice.pdf");
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -69,6 +75,7 @@ If you want to use Browsershot as your default driver but switch to Cloudflare f
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (mut pdf, fake) = app::setup();
 # pdf.register_driver("cloudflare", spatie_pdf::drivers::CloudflareDriver::new("your-account-id", "your-api-token")?);
 # let invoice = app::Invoice::factory().create();
@@ -78,8 +85,10 @@ use spatie_pdf::Format;
 pdf.driver("cloudflare")?
     .view("pdfs.invoice", json!({"invoice": invoice}))
     .format(Format::A4)
-    .save("invoice.pdf")?;
+    .save("invoice.pdf").await?;
 # fake.assert_saved(|pdf, path| path == "invoice.pdf" && pdf.document.options.format == Some(Format::A4));
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 

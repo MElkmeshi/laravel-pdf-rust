@@ -7,29 +7,36 @@ PDF supports configuration-based customization, allowing you to set default opti
 
 ## Registering configuration
 
-Configuration is application-owned data. Register `PdfServiceProvider` with your application to merge the `pdf` namespace and bind an application-local `PdfFactory`.
+Configuration is application-owned data. Register `PdfServiceProvider` to bind an application-local `PdfFactory`. No package config namespace is merged into the framework.
 
 ## Selecting a Driver
 
-The `pdf.driver` option determines which PDF generation backend to use:
+Choose the default builder explicitly:
 
 ```rust
-# let mut config = spatie_laravel_standin::JsonConfig::default();
-use serde_json::json;
-use spatie_laravel_contracts::Config;
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
+use spatie_pdf::{PdfBuilder, PdfFactory};
+use spatie_pdf::drivers::{ChromeConfig, ChromeDriver};
 
-config.set("pdf.driver", json!("browsershot"))?;
-# assert_eq!(config.get("pdf.driver"), Some(json!("browsershot")));
+let pdf = PdfFactory::new(PdfBuilder::new(
+    ChromeDriver::trusted_network(ChromeConfig::default()),
+));
+# let _ = pdf;
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
-Register the names you want to use on your factory: `browsershot`, `chrome`, `cloudflare`, `dompdf`, `gotenberg`, `weasyprint`, or a custom driver name. By default `pdf.driver` is `null`, which retains your factory's explicitly supplied default builder. An unknown driver name is an error.
+Register names with `register_driver` to support per-call selection. An unknown driver name is an error.
 
 ## Browsershot Configuration
 
 Configure paths to Node.js, npm, Chrome, and other binaries used by the Browsershot driver:
 
 ```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 use serde_json::json;
 use spatie_pdf::drivers::{PhpBridgeDriver, PhpEngine};
 
@@ -46,6 +53,9 @@ driver.config = json!({
     "no_sandbox": false,
 });
 # assert_eq!(driver.config["write_options_to_file"], true);
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
+# Ok::<(), spatie_pdf::Error>(())
 ```
 
 ## Cloudflare Configuration
@@ -53,6 +63,8 @@ driver.config = json!({
 Configure the Cloudflare Browser Rendering API credentials:
 
 ```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let account_id = "your-account-id";
 # let api_token = "your-api-token";
 use spatie_pdf::drivers::CloudflareDriver;
@@ -60,6 +72,8 @@ use spatie_pdf::drivers::CloudflareDriver;
 let driver = CloudflareDriver::new(account_id, api_token)?;
 # use spatie_pdf::drivers::PdfDriver;
 # assert!(!driver.cache_identity().contains(api_token));
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -70,6 +84,8 @@ The driver stores credentials privately, does not follow redirects, and omits re
 Configure the Chrome driver options:
 
 ```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 use spatie_pdf::drivers::ChromeConfig;
 use std::time::Duration;
 
@@ -83,6 +99,9 @@ let config = ChromeConfig {
 };
 # assert!(!config.no_sandbox);
 # assert_eq!(config.startup_timeout.as_secs(), 30);
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
+# Ok::<(), spatie_pdf::Error>(())
 ```
 
 - **binary**: Path to the Chrome or Chromium executable. Defaults to `chromium` on `$PATH`, rather than auto-discovery.
@@ -99,11 +118,16 @@ Timeouts use `Duration`. A fresh profile is used for every render rather than a 
 Configure the Gotenberg API URL:
 
 ```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 use spatie_pdf::drivers::GotenbergDriver;
 
 let driver = GotenbergDriver::new("http://localhost:3000");
 # use spatie_pdf::drivers::PdfDriver;
 # assert!(!driver.cache_identity().is_empty());
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
+# Ok::<(), spatie_pdf::Error>(())
 ```
 
 Use `basic_auth` if the service requires it. Set `timeout` and `max_bytes` to your deployment's limits.
@@ -113,6 +137,8 @@ Use `basic_auth` if the service requires it. Set `timeout` and `max_bytes` to yo
 Configure the WeasyPrint driver options:
 
 ```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 use spatie_pdf::drivers::WeasyPrintDriver;
 use std::time::Duration;
 
@@ -122,6 +148,9 @@ let driver = WeasyPrintDriver {
     ..Default::default()
 };
 # assert_eq!(driver.timeout.as_secs(), 10);
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
+# Ok::<(), spatie_pdf::Error>(())
 ```
 
 - **binary**: Path to the WeasyPrint binary. Defaults to `weasyprint` (found via `$PATH`).
@@ -134,6 +163,8 @@ Additional arguments can be passed through the driver's `arguments` field.
 Configure the DOMPDF driver options:
 
 ```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 use serde_json::json;
 use spatie_pdf::drivers::{PhpBridgeDriver, PhpEngine};
 
@@ -143,6 +174,9 @@ driver.config = json!({
     "chroot": "/app/public",
 });
 # assert_eq!(driver.config["chroot"], "/app/public");
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
+# Ok::<(), spatie_pdf::Error>(())
 ```
 
 - **is_remote_enabled**: Set to `true` to allow DOMPDF to fetch external resources (images, CSS) via URLs.
@@ -160,19 +194,22 @@ You can switch drivers on a per-PDF basis using the `driver` method:
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (mut pdf, fake) = app::setup();
 # pdf.register_driver("cloudflare", spatie_pdf::drivers::CloudflareDriver::new("your-account-id", "your-api-token")?);
 # let data = serde_json::json!({"invoice": app::Invoice::factory().create()});
 // Use the Cloudflare driver for this specific PDF
 pdf.driver("cloudflare")?
     .view("invoice", data.clone())
-    .save("invoice.pdf")?;
+    .save("invoice.pdf").await?;
 
-// Use the default driver from config
+// Use the factory's default driver
 pdf.view("invoice", data)
-    .save("invoice.pdf")?;
+    .save("invoice.pdf").await?;
 # assert_eq!(fake.records().len(), 2);
 # fake.assert_view_is("invoice");
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -184,6 +221,7 @@ When using the Browsershot driver, PDF option defaults can be overridden on a pe
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
 # let invoice = app::Invoice::factory().create();
 use serde_json::json;
@@ -193,8 +231,10 @@ pdf.view("invoice", json!({"invoice": invoice}))
     .browser_options(|options| {
         options.insert("scale".into(), json!(0.8));
     })
-    .save("invoice.pdf")?;
+    .save("invoice.pdf").await?;
 # fake.assert_browser_options(|options| options.get("scale") == Some(&json!(0.8)));
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 

@@ -47,8 +47,8 @@ fn server(status: u16, body: Vec<u8>) -> (String, thread::JoinHandle<String>) {
     (url, handle)
 }
 
-#[test]
-fn cloudflare_maps_puppeteer_options_and_custom_css_without_width_fields() -> Result<()> {
+#[tokio::test]
+async fn cloudflare_maps_puppeteer_options_and_custom_css_without_width_fields() -> Result<()> {
     let expected = testing::dummy_pdf()?;
     let (url, request) = server(200, expected.clone());
     let pdf = PdfBuilder::new(CloudflareDriver::new("account391", "test-token")?.endpoint(url))
@@ -61,7 +61,8 @@ fn cloudflare_maps_puppeteer_options_and_custom_css_without_width_fields() -> Re
         .landscape()
         .tagged()
         .document_outline()
-        .generate_pdf_content()?;
+        .generate_pdf_content()
+        .await?;
     assert_eq!(pdf, expected);
     let request = request.join().unwrap();
     assert!(request.contains("authorization: Bearer test-token"));
@@ -81,8 +82,8 @@ fn cloudflare_maps_puppeteer_options_and_custom_css_without_width_fields() -> Re
     Ok(())
 }
 
-#[test]
-fn gotenberg_sends_real_multipart_files_options_auth_and_readiness() -> Result<()> {
+#[tokio::test]
+async fn gotenberg_sends_real_multipart_files_options_auth_and_readiness() -> Result<()> {
     let (url, request) = server(200, testing::dummy_pdf()?);
     PdfBuilder::new(GotenbergDriver::new(url).basic_auth("user", "pass"))
         .html("<h1>Invoice 391</h1>")
@@ -95,7 +96,8 @@ fn gotenberg_sends_real_multipart_files_options_auth_and_readiness() -> Result<(
         .tagged()
         .document_outline()
         .wait_until_ready()
-        .generate_pdf_content()?;
+        .generate_pdf_content()
+        .await?;
     let request = request.join().unwrap();
     assert!(request.starts_with("POST /forms/chromium/convert/html HTTP/1.1"));
     assert!(request.contains("authorization: Basic dXNlcjpwYXNz"));
@@ -119,24 +121,28 @@ fn gotenberg_sends_real_multipart_files_options_auth_and_readiness() -> Result<(
     Ok(())
 }
 
-#[test]
-fn http_response_limits_accept_the_full_u64_range_and_exact_pdf_size() -> Result<()> {
+#[tokio::test]
+async fn http_response_limits_accept_the_full_u64_range_and_exact_pdf_size() -> Result<()> {
     let expected = testing::dummy_pdf()?;
     for limit in [expected.len() as u64, u64::MAX] {
         let (url, request) = server(200, expected.clone());
         let mut driver = GotenbergDriver::new(url);
         driver.max_bytes = limit;
-        assert_eq!(PdfBuilder::new(driver).generate_pdf_content()?, expected);
+        assert_eq!(
+            PdfBuilder::new(driver).generate_pdf_content().await?,
+            expected
+        );
         request.join().unwrap();
     }
     Ok(())
 }
 
-#[test]
-fn http_failures_are_redacted_and_invalid_or_oversized_pdfs_are_rejected() -> Result<()> {
+#[tokio::test]
+async fn http_failures_are_redacted_and_invalid_or_oversized_pdfs_are_rejected() -> Result<()> {
     let (url, request) = server(500, b"secret-token-in-body".to_vec());
     let error = PdfBuilder::new(CloudflareDriver::new("account", "secret-token")?.endpoint(url))
         .generate_pdf_content()
+        .await
         .unwrap_err();
     assert!(!error.to_string().contains("secret-token"));
     assert!(error.to_string().contains("500"));
@@ -145,18 +151,25 @@ fn http_failures_are_redacted_and_invalid_or_oversized_pdfs_are_rejected() -> Re
     assert!(
         PdfBuilder::new(GotenbergDriver::new(url))
             .generate_pdf_content()
+            .await
             .is_err()
     );
     request.join().unwrap();
     let (url, request) = server(200, testing::dummy_pdf()?);
     let mut driver = CloudflareDriver::new("account", "token")?.endpoint(url);
     driver.max_bytes = 10;
-    assert!(PdfBuilder::new(driver).generate_pdf_content().is_err());
+    assert!(
+        PdfBuilder::new(driver)
+            .generate_pdf_content()
+            .await
+            .is_err()
+    );
     request.join().unwrap();
     assert!(
         PdfBuilder::new(CloudflareDriver::new("account", "token")?)
             .wait_until_ready()
             .generate_pdf_content()
+            .await
             .is_err()
     );
     Ok(())

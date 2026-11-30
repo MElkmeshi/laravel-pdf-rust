@@ -10,6 +10,8 @@ Rust extension traits let you add methods to `PdfBuilder`. This allows you to ex
 You can add an extension trait in your application:
 
 ```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 use spatie_pdf::PdfBuilder;
 
 trait InvoicePdf {
@@ -24,6 +26,8 @@ impl InvoicePdf for PdfBuilder {
 # let pdf = PdfBuilder::new(spatie_pdf::testing::FakeDriver).with_custom_header("Invoice #123");
 # assert!(pdf.contains("Invoice #123")?);
 # Ok::<(), spatie_pdf::Error>(())
+# })?;
+# Ok::<(), spatie_pdf::Error>(())
 ```
 
 ## Using macros
@@ -32,6 +36,7 @@ Once you've added an extension trait, you can use it just like any other method 
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
 # trait InvoicePdf { fn with_custom_header(self, title: &str) -> Self; }
 # impl InvoicePdf for spatie_pdf::PdfBuilder { fn with_custom_header(self, title: &str) -> Self { self.header_html(format!("<h1>{title}</h1>")) } }
@@ -39,8 +44,10 @@ use serde_json::json;
 
 pdf.view("invoice", json!({}))
     .with_custom_header("Invoice #123")
-    .save("invoice.pdf")?;
+    .save("invoice.pdf").await?;
 # fake.assert_see(&["Invoice #123"]);
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 

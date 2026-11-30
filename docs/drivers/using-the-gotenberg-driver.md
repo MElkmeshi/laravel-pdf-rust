@@ -29,11 +29,14 @@ services:
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (mut pdf, _) = app::setup();
 use spatie_pdf::drivers::GotenbergDriver;
 
 pdf.defaults(pdf.builder().set_driver(GotenbergDriver::new("http://localhost:3000")));
-# assert!(pdf.html("Invoice").generate_pdf_content()?.starts_with(b"%PDF-"));
+# assert!(pdf.html("Invoice").generate_pdf_content().await?.starts_with(b"%PDF-"));
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -41,6 +44,7 @@ That's it. Your existing PDF code will now use Gotenberg for generation:
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
 # let invoice = app::Invoice::factory().create();
 use serde_json::json;
@@ -48,9 +52,11 @@ use spatie_pdf::Format;
 
 pdf.view("pdfs.invoice", json!({"invoice": invoice}))
     .format(Format::A4)
-    .save("invoice.pdf")?;
+    .save("invoice.pdf").await?;
 # fake.assert_view_is("pdfs.invoice");
 # fake.assert_saved(|_, path| path == "invoice.pdf");
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -76,14 +82,17 @@ Because Gotenberg renders with headless Chromium, it can wait for a JavaScript e
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
 # let report = app::Report;
 use serde_json::json;
 
 pdf.view("pdfs.report", json!({"report": report}))
     .wait_until_ready()
-    .save("report.pdf")?;
+    .save("report.pdf").await?;
 # fake.assert_saved(|pdf, path| path == "report.pdf" && pdf.request.options.readiness.is_some());
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 

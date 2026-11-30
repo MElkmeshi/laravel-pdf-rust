@@ -27,13 +27,16 @@ So if you have a view like this, with your template engine inserting `PAGE_BREAK
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
 # let path = "pages.pdf";
 use serde_json::json;
 
-pdf.view("view-with-multiple-pages", json!({})).save(path)?;
+pdf.view("view-with-multiple-pages", json!({})).save(path).await?;
 # fake.assert_see(&["Page 1", "Page 2", spatie_pdf::PAGE_BREAK]);
 # fake.assert_saved(|_, saved| saved == path);
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -55,14 +58,17 @@ Imagine you have this footer view, with your template engine inserting those con
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
 # let path = "pages.pdf";
 use serde_json::json;
 
 pdf.view("view-with-multiple-pages", json!({}))
     .footer_view("footer-view", json!({}))
-    .save(path)?;
+    .save(path).await?;
 # fake.assert_see(&["Page 1", "Page 2", spatie_pdf::PAGE_NUMBER, spatie_pdf::TOTAL_PAGES]);
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 

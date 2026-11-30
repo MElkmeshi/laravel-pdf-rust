@@ -7,9 +7,10 @@ In a controller, you can create and return a PDF using your application's `PdfFa
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # use app::Invoice;
 use serde_json::json;
-use spatie_laravel_contracts::output::Response;
+use laravel::http::Response;
 use spatie_pdf::{PdfFactory, Result};
 
 struct DownloadInvoiceController {
@@ -17,16 +18,18 @@ struct DownloadInvoiceController {
 }
 
 impl DownloadInvoiceController {
-    fn invoke(&self, invoice: Invoice) -> Result<Response> {
+    async fn invoke(&self, invoice: Invoice) -> Result<Response> {
         self.pdf.view("pdf.invoice", json!({"invoice": invoice}))
             .name("invoice-2023-04-10.pdf")
-            .to_response()
+            .to_response().await
     }
 }
 # let (pdf, fake) = app::setup();
-# let response = DownloadInvoiceController { pdf }.invoke(Invoice::factory().create())?;
+# let response = DownloadInvoiceController { pdf }.invoke(Invoice::factory().create()).await?;
 # assert_eq!(response.status(), 200);
 # fake.assert_responded_with_pdf(|pdf| !pdf.download && pdf.document.name == "invoice-2023-04-10.pdf");
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -36,9 +39,10 @@ If you want to force the PDF to be downloaded, you can use the `download()` meth
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # use app::Invoice;
 use serde_json::json;
-use spatie_laravel_contracts::output::Response;
+use laravel::http::Response;
 use spatie_pdf::{PdfFactory, Result};
 
 struct DownloadInvoiceController {
@@ -46,18 +50,20 @@ struct DownloadInvoiceController {
 }
 
 impl DownloadInvoiceController {
-    fn invoke(&self, invoice: Invoice) -> Result<Response> {
+    async fn invoke(&self, invoice: Invoice) -> Result<Response> {
         self.pdf.view("pdf.invoice", json!({"invoice": invoice}))
             .name("invoice-2023-04-10.pdf")
             .download()
-            .to_response()
+            .to_response().await
     }
 }
 # let (pdf, fake) = app::setup();
-# let response = DownloadInvoiceController { pdf }.invoke(Invoice::factory().create())?;
+# let response = DownloadInvoiceController { pdf }.invoke(Invoice::factory().create()).await?;
 # assert_eq!(response.status(), 200);
 # fake.assert_responded_with_pdf(|pdf| pdf.download && pdf.document.name == "invoice-2023-04-10.pdf");
 # Ok::<(), spatie_pdf::Error>(())
+# })?;
+# Ok::<(), spatie_pdf::Error>(())
 ```
 
-The result is an `http::Response<Vec<u8>>`. Applications can also accept the framework `Responsable` trait. Custom headers use a typed `http::HeaderMap`; filenames are safely encoded for `Content-Disposition`.
+The result is a real `laravel::http::Response`, accepted directly by framework routes. Custom headers use a typed `http::HeaderMap`; filenames are safely encoded for `Content-Disposition`.

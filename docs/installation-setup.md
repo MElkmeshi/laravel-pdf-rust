@@ -8,11 +8,14 @@ This package is not published to crates.io. Clone the private repository and add
 ```toml
 [dependencies]
 spatie-pdf = { path = "../laravel-pdf-rust" }
+laravel = { package = "laravel-rust", version = "=0.1.0", default-features = false, features = ["minijinja"] }
 ```
+
+Enable the framework features your application needs, such as `database-sqlite` for its SQLite queue connection or `s3` for S3 storage. Database queue applications must run the framework's queue-table migration and `queue:work` worker. The package enables MiniJinja but does not choose your database or storage backend. Use a Tokio runtime for standalone async calls; framework handlers already run within one.
 
 ## Choosing a driver
 
-This package supports multiple PDF generation drivers. You can set the driver on your application's default builder, or select a registered driver with `pdf.driver` in the application config. Read environment variables in your application's configuration layer; the package does not read them implicitly.
+Requires Rust 1.99+. This package uses `laravel-rust` 0.1.0 with MiniJinja enabled. Set the driver on your application's default builder, or select a registered driver with `PdfFactory::driver`. Read environment variables in your application's configuration layer.
 
 ### Browsershot driver (default)
 
@@ -83,28 +86,29 @@ Use your editor's Rust language support for completion and diagnostics.
 
 ## Publishing the config file
 
-There is no vendor-publish command. Create a `PdfFactory` with your default builder and register `PdfServiceProvider` with your application. The provider merges `pdf.driver` and `pdf.cache` defaults without replacing application configuration. See [configuration](drivers/configuration.md).
+There is no vendor-publish command or package config namespace. Create a `PdfFactory` with your default builder and register `PdfServiceProvider` with your application. See [configuration](drivers/configuration.md).
 
-For example, with Chrome as the default and your application's `ViewRenderer` as `views`:
+For example, with Chrome as the default:
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
-# let views = app::Views;
-# let mut application = spatie_laravel_standin::Application::boot(spatie_laravel_standin::JsonConfig::default(), &[])?;
-use spatie_laravel_contracts::ServiceProvider;
+use laravel::Application;
 use spatie_pdf::{PdfBuilder, PdfFactory, PdfServiceProvider};
 use spatie_pdf::drivers::{ChromeConfig, ChromeDriver};
 
 let pdf = PdfFactory::new(
-    PdfBuilder::new(ChromeDriver::trusted_network(ChromeConfig::default()))
-        .views(views),
+    PdfBuilder::new(ChromeDriver::trusted_network(ChromeConfig::default())),
 );
 
-PdfServiceProvider { factory: pdf }.register(&mut application)?;
-# use spatie_laravel_contracts::{Runtime, resolve};
-# let pdf = resolve::<PdfFactory>(application.container())?;
-# assert!(pdf.view("pdf.invoice", serde_json::json!({})).contains("pdf.invoice")?);
+let application = Application::configure()
+    .with_providers(move |providers| {
+        providers.add(PdfServiceProvider { factory: pdf });
+    })
+    .create();
+# let _ = application;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
 Driver selection and cache configuration are application-local. Browser renderers can load URLs and local resources; run untrusted HTML in an isolated worker with restricted filesystem and egress.
+
+Put templates in `resources/views` as `.html` files, for example `resources/views/pdfs/invoice.html` for `pdfs.invoice`. Use Jinja expressions such as `{{ invoice.id }}` and `{% extends 'layout' %}`. Blade is not available. View rendering, storage, cache, and queue calls run inside a framework request, job, command, or `application.scope(async || { ... }).await`. Output methods are async and use Tokio; synchronous rendering engines run on blocking tasks.

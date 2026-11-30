@@ -3,25 +3,22 @@ title: Saving PDFs to disks
 weight: 4
 ---
 
-The application filesystem abstraction allows you to easily save files to any filesystem.
-
-PDF can save PDFs to any disk you have configured in your application. To do so, just use `disk()` and pass it the name of your configured disk. Pass the resolved disk adapter explicitly to `save_on_disk`; the package does not reach into a global facade.
-
-Here's an example of saving a PDF to the `s3` disk.
+Use `disk(name).save(path).await` to resolve a configured framework disk. Paths are relative to its root. An unknown disk or invalid path returns an error; the package never silently falls back to a local file.
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
-# let (pdf, fake) = app::setup();
-# let mut s3 = spatie_laravel_standin::adapters::MemoryDisk::default();
-use serde_json::json;
-use spatie_laravel_contracts::output::Visibility;
+# app::run(async || {
+use spatie_pdf::{PdfBuilder, testing::FakeDriver};
 
-pdf.view("invoice", json!({}))
-    .disk("s3", Visibility::Private)
-    .save_on_disk(&mut s3, "invoice-april-2022.pdf")?;
-# fake.assert_view_is("invoice");
-# fake.assert_saved(|_, path| path == "invoice-april-2022.pdf");
+let pdf = PdfBuilder::new(FakeDriver).html("<h1>Invoice</h1>");
+pdf.clone().disk("local").save("invoices/391.pdf").await?;
+let disk = laravel::storage::disk("local")?;
+let contents = disk.get("invoices/391.pdf").await?;
+# assert!(contents.starts_with(b"%PDF-"));
+pdf.save_on_disk(&disk, "invoices/392.pdf").await?;
+# Ok(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
-Use `save(path)` for a local file. Use `Visibility::Public` only when that disk adapter implements public visibility. Metadata, encryption and caching apply to both methods.
+Without `disk`, `save` writes a local filesystem path. Configure public/private visibility on the framework's `LocalDisk` or remote disk, not on the PDF builder. Metadata, encryption, and enabled caching apply to both save methods. S3 requires the consuming application's framework `s3` feature and credentials.

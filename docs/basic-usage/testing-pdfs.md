@@ -7,12 +7,16 @@ In your test, you can use `PdfFake` to fake PDF generation. Because the PDF gene
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (mut pdf, _) = app::setup();
 use spatie_pdf::testing::PdfFake;
 
 let fake = PdfFake::default();
 pdf.defaults(pdf.builder().fake(&fake));
 # fake.assert_not_queued();
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
+# Ok::<(), spatie_pdf::Error>(())
 ```
 
 ## Faked PDF contents
@@ -21,6 +25,7 @@ While faking, nothing is rendered: no Chrome is started, and no request is made 
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (mut pdf, _) = app::setup();
 use serde_json::json;
 use spatie_pdf::testing::PdfFake;
@@ -28,15 +33,17 @@ use spatie_pdf::testing::PdfFake;
 let fake = PdfFake::default();
 pdf.defaults(pdf.builder().fake(&fake));
 
-let content = pdf.view("invoice", json!({})).generate_pdf_content()?;
+let content = pdf.view("invoice", json!({})).generate_pdf_content().await?;
 
 // %PDF-1.7 ... a valid, blank, single page PDF
 # let document = lopdf::Document::load_mem(&content)?;
 # assert_eq!(document.get_pages().len(), 1);
 # Ok::<(), spatie_pdf::Error>(())
+# })?;
+# Ok::<(), spatie_pdf::Error>(())
 ```
 
-PDFs whose content you generate this way are recorded like any other faked PDF, so the view, text and browser-option assertions will take them into account. Views still render through the supplied `ViewRenderer`; fake saves and queue calls do not write files or touch the queue.
+PDFs whose content you generate this way are recorded like any other faked PDF, so the view, text and browser-option assertions will take them into account. Views still render through the real MiniJinja engine in an application context; fake saves and queue calls do not write files or touch the queue.
 
 ## assertSaved
 
@@ -44,12 +51,15 @@ You can use the `assert_saved` method to assert that a PDF was saved with specif
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
-# pdf.html("Your total for April is $10.00").name("invoice.pdf").save("invoice.pdf")?;
+# pdf.html("Your total for April is $10.00").name("invoice.pdf").save("invoice.pdf").await?;
 fake.assert_saved(|pdf, _| {
     pdf.document.name == "invoice.pdf"
         && pdf.request.html.contains("Your total for April is $10.00")
 });
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -57,12 +67,15 @@ If you want to assert that a PDF was saved to a specific path, use the path pass
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
 # let storage_path = std::path::Path::new("storage");
-# pdf.html("Invoice").save(storage_path.join("invoices/invoice.pdf"))?;
+# pdf.html("Invoice").save(storage_path.join("invoices/invoice.pdf")).await?;
 fake.assert_saved(|_, path| {
     std::path::Path::new(path) == storage_path.join("invoices/invoice.pdf")
 });
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -74,15 +87,18 @@ Imagine you have a route `download-invoice` whose handler returns this response:
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
 use serde_json::json;
 
 let response = pdf.view("pdf.invoice", json!({}))
     .name("invoice-for-april-2022.pdf")
     .download()
-    .to_response()?;
+    .to_response().await?;
 # assert_eq!(response.status(), 200);
 # fake.assert_responded_with_pdf(|pdf| pdf.download);
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -90,13 +106,14 @@ In your test for this route you can use `assert_responded_with_pdf` to make sure
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
 use serde_json::json;
 
 let response = pdf.view("pdf.invoice", json!({}))
     .name("invoice-for-april-2022.pdf")
     .download()
-    .to_response()?;
+    .to_response().await?;
 assert_eq!(response.status(), 200);
 
 fake.assert_responded_with_pdf(|pdf| {
@@ -104,6 +121,8 @@ fake.assert_responded_with_pdf(|pdf| {
         && pdf.download
         && pdf.request.html.contains("Your total for April is $10.00")
 });
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -115,14 +134,17 @@ You can assert that a PDF was generated with specific metadata by inspecting the
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
-# pdf.html("Invoice").meta(spatie_pdf::PdfMetadata { title: Some("Invoice #123".into()), author: Some("Acme Corp".into()), ..Default::default() }).save("invoice.pdf")?;
+# pdf.html("Invoice").meta(spatie_pdf::PdfMetadata { title: Some("Invoice #123".into()), author: Some("Acme Corp".into()), ..Default::default() }).save("invoice.pdf").await?;
 fake.assert_saved(|pdf, _| {
     pdf.document.metadata.as_ref().is_some_and(|metadata| {
         metadata.title.as_deref() == Some("Invoice #123")
             && metadata.author.as_deref() == Some("Acme Corp")
     })
 });
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -134,6 +156,7 @@ The closure you pass receives the serializable browser options. If the closure r
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
 # let target_path = "invoice.pdf";
 use serde_json::json;
@@ -142,9 +165,11 @@ pdf.view("invoice", json!({}))
     .browser_options(|options| {
         options.insert("scale".into(), json!(0.5));
     })
-    .save(target_path)?;
+    .save(target_path).await?;
 
 fake.assert_browser_options(|options| options.get("scale") == Some(&json!(0.5)));
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -164,9 +189,12 @@ You can use the `assert_view_is` method to assert that a PDF was generated using
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
-# pdf.view("pdf.invoice", serde_json::json!({})).save("invoice.pdf")?;
+# pdf.view("pdf.invoice", serde_json::json!({})).save("invoice.pdf").await?;
 fake.assert_view_is("pdf.invoice");
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -176,9 +204,12 @@ You can use the `assert_see` method to assert that a PDF was generated that cont
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
-# pdf.view("pdf.invoice", serde_json::json!({})).save("invoice.pdf")?;
+# pdf.view("pdf.invoice", serde_json::json!({})).save("invoice.pdf").await?;
 fake.assert_see(&["Your total for April is $10.00"]);
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -186,12 +217,15 @@ You can pass an array of strings to assert that all of them are present in the P
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
-# pdf.view("pdf.invoice", serde_json::json!({})).save("invoice.pdf")?;
+# pdf.view("pdf.invoice", serde_json::json!({})).save("invoice.pdf").await?;
 fake.assert_see(&[
     "Your total for April is $10.00",
     "Your total for May is $20.00",
 ]);
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -201,11 +235,14 @@ You can assert that a PDF was generated that was passed a specific key in its vi
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
-# pdf.view("pdf.invoice", serde_json::json!({"invoice": app::Invoice::factory().create()})).save("invoice.pdf")?;
+# pdf.view("pdf.invoice", serde_json::json!({"invoice": app::Invoice::factory().create()})).save("invoice.pdf").await?;
 assert!(fake.records().iter().any(|pdf| {
     pdf.document.view.as_ref().is_some_and(|view| view.data.get("invoice").is_some())
 }));
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -213,12 +250,15 @@ Use `assert_view_has` to pass the expected value as well.
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
 # let invoice = app::Invoice::factory().create();
-# pdf.view("pdf.invoice", serde_json::json!({"invoice": invoice})).save("invoice.pdf")?;
+# pdf.view("pdf.invoice", serde_json::json!({"invoice": invoice})).save("invoice.pdf").await?;
 use serde_json::json;
 
 fake.assert_view_has("invoice", &json!(invoice));
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -228,12 +268,15 @@ You can use the `assert_saved` method to assert that a PDF was saved to the spec
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
 # let storage_path = std::path::Path::new("storage");
-# pdf.html("Invoice").save(storage_path.join("invoices/invoice.pdf"))?;
+# pdf.html("Invoice").save(storage_path.join("invoices/invoice.pdf")).await?;
 fake.assert_saved(|_, path| {
     std::path::Path::new(path) == storage_path.join("invoices/invoice.pdf")
 });
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -245,10 +288,12 @@ You can use the `assert_queued` method to assert that a PDF was queued for gener
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
-# let mut queue = spatie_laravel_standin::adapters::MemoryQueue::default();
-# pdf.html("Total").save_queued(&mut queue, "default", "invoice.pdf")?;
+# pdf.html("Total").save_queued("default", "invoice.pdf").await?;
 fake.assert_queued(|_, path| path == "invoice.pdf");
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -256,12 +301,14 @@ With a callable for more detailed assertions:
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
-# let mut queue = spatie_laravel_standin::adapters::MemoryQueue::default();
-# pdf.html("Total").save_queued(&mut queue, "default", "invoice.pdf")?;
+# pdf.html("Total").save_queued("default", "invoice.pdf").await?;
 fake.assert_queued(|pdf, path| {
     path == "invoice.pdf" && pdf.request.html.contains("Total")
 });
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -270,6 +317,8 @@ fake.assert_queued(|pdf, path| {
 You can use `assert_not_queued` to assert that no PDFs were queued, or inspect the records to assert that a specific path was not queued.
 
 ```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let fake = spatie_pdf::testing::PdfFake::default();
 // Assert nothing was queued
 fake.assert_not_queued();
@@ -278,4 +327,7 @@ fake.assert_not_queued();
 assert!(!fake.records().iter().any(|pdf| {
     pdf.operation == spatie_pdf::testing::Operation::Queued("other.pdf".into())
 }));
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
+# Ok::<(), spatie_pdf::Error>(())
 ```

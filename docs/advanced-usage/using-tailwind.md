@@ -87,12 +87,13 @@ In your project, you need to save a view with content like this. In this view, w
 </html>
 ```
 
-In your app, you can add a controller like this. The above view is saved in `resources/views/pdf/invoice`. Your application's view renderer resolves `pdf.invoice` to it.
+In your app, you can add a controller like this. Save the view in `resources/views/pdf/invoice.html`. The framework resolves `pdf.invoice` to it.
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 use spatie_pdf::{PdfFactory, Result};
-use spatie_laravel_contracts::output::Response;
+use laravel::http::Response;
 use serde_json::json;
 
 struct DownloadInvoiceController {
@@ -100,19 +101,21 @@ struct DownloadInvoiceController {
 }
 
 impl DownloadInvoiceController {
-    fn invoke(&self) -> Result<Response> {
+    async fn invoke(&self) -> Result<Response> {
         self.pdf.view("pdf.invoice", json!({
             "invoiceNumber": "1234",
             "customerName": "Grumpy Cat",
         }))
-        .to_response()
+        .to_response().await
     }
 }
 # let (pdf, fake) = app::setup();
-# let response = DownloadInvoiceController { pdf }.invoke()?;
+# let response = DownloadInvoiceController { pdf }.invoke().await?;
 # assert_eq!(response.status(), 200);
 # fake.assert_view_has("invoiceNumber", &json!("1234"));
 # fake.assert_view_has("customerName", &json!("Grumpy Cat"));
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 

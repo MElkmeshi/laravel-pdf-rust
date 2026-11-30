@@ -9,6 +9,7 @@ Pass a user password to require it before the document can be opened.
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
 # let invoice = app::Invoice::factory().create();
 use serde_json::json;
@@ -20,8 +21,10 @@ pdf.view("pdf.invoice", json!({"invoice": invoice}))
         owner_password: None,
         permissions: None,
     })
-    .save("/some/directory/invoice.pdf")?;
+    .save("/some/directory/invoice.pdf").await?;
 # fake.assert_saved(|pdf, _| pdf.document.encryption.as_ref().unwrap().user_password == "open-sesame");
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -33,6 +36,7 @@ Permissions are passed as a list of `Permission` cases. Only the permissions you
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
 # let invoice = app::Invoice::factory().create();
 use serde_json::json;
@@ -44,8 +48,10 @@ pdf.view("pdf.invoice", json!({"invoice": invoice}))
         owner_password: Some("owner-secret".into()),
         permissions: Some(vec![Permission::Print, Permission::Copy]),
     })
-    .save("/some/directory/invoice.pdf")?;
+    .save("/some/directory/invoice.pdf").await?;
 # fake.assert_saved(|pdf, _| pdf.document.encryption.as_ref().unwrap().permissions == Some(vec![Permission::Print, Permission::Copy]));
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -65,9 +71,10 @@ You can decrypt a protected PDF with `decrypt_file` or `decrypt`. They accept a 
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let directory = tempfile::tempdir()?;
 # let path = directory.path().join("invoice.pdf");
-# let contents = app::protected_pdf()?;
+# let contents = app::protected_pdf().await?;
 # std::fs::write(&path, &contents)?;
 use spatie_pdf::{decrypt, decrypt_file};
 
@@ -79,15 +86,18 @@ let decrypted = decrypt_file(&path, "open-sesame")?;
 let decrypted = decrypt(&contents, "open-sesame")?;
 # assert!(!lopdf::Document::load_mem(&decrypted)?.is_encrypted());
 # Ok::<(), spatie_pdf::Error>(())
+# })?;
+# Ok::<(), spatie_pdf::Error>(())
 ```
 
 When the password is incorrect, an error is returned, so you can handle a wrong password.
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let directory = tempfile::tempdir()?;
 # let path = directory.path().join("invoice.pdf");
-# std::fs::write(&path, app::protected_pdf()?)?;
+# std::fs::write(&path, app::protected_pdf().await?)?;
 # let password = "wrong-password";
 use spatie_pdf::decrypt_file;
 
@@ -102,6 +112,8 @@ match decrypt_file(&path, password) {
     }
 }
 # Ok::<(), spatie_pdf::Error>(())
+# })?;
+# Ok::<(), spatie_pdf::Error>(())
 ```
 
 ## Using a custom encrypter
@@ -110,6 +122,7 @@ The default encrypter handles AES-256 protection. If you want to use a different
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (mut pdf, _) = app::setup();
 # struct MyEncrypter;
 # impl spatie_pdf::PdfEncrypter for MyEncrypter {
@@ -118,13 +131,17 @@ The default encrypter handles AES-256 protection. If you want to use a different
 # fn cache_identity(&self) -> String { "my-encrypter-v1".into() }
 # }
 pdf.defaults(pdf.builder().encrypter(MyEncrypter));
-# assert!(pdf.html("Invoice").generate_pdf_content()?.starts_with(b"%PDF-"));
+# assert!(pdf.html("Invoice").generate_pdf_content().await?.starts_with(b"%PDF-"));
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
 Here is the contract implementation. This version delegates to the default; replace its method bodies with your encryption strategy.
 
 ```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 use spatie_pdf::{DefaultPdfEncrypter, PdfEncrypter, PdfEncryption, Result};
 
 struct MyEncrypter;
@@ -145,6 +162,8 @@ impl PdfEncrypter for MyEncrypter {
 # let settings = PdfEncryption { user_password: "open-sesame".into(), owner_password: None, permissions: None };
 # let encrypted = MyEncrypter.encrypt(&spatie_pdf::testing::dummy_pdf()?, &settings)?;
 # assert!(MyEncrypter.decrypt(&encrypted, "open-sesame")?.starts_with(b"%PDF-"));
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
