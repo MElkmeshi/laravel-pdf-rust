@@ -39,7 +39,7 @@ fn application(root: &std::path::Path, factory: PdfFactory) -> Application {
             config.queue.default = "sync".into();
         })
         .with_providers(move |providers| {
-            providers.add(PdfServiceProvider { factory });
+            providers.add(service_provider(factory));
         })
         .with_routing(|routing, _| {
             routing.routes(|route| {
@@ -274,9 +274,9 @@ async fn database_queue_persists_pdf_until_real_worker_handles_and_acknowledges_
             config.queue.default = "database".into();
         })
         .with_providers(|providers| {
-            providers.add(PdfServiceProvider {
-                factory: PdfFactory::new(PdfBuilder::new(FakeDriver)),
-            });
+            providers.add(service_provider(PdfFactory::new(PdfBuilder::new(
+                FakeDriver,
+            ))));
         })
         .create();
     app.scope(async || {
@@ -458,5 +458,51 @@ fn helpers_emit_explicit_html_without_implicit_io() -> Result<()> {
     assert!(PAGE_BREAK.contains("page-break-after"));
     assert!(PAGE_NUMBER.contains("pageNumber"));
     assert!(TOTAL_PAGES.contains("totalPages"));
+    Ok(())
+}
+
+struct PngDriver;
+impl PdfDriver for PngDriver {
+    fn generate_pdf(&self, _: &RenderRequest) -> Result<Vec<u8>> {
+        dummy_pdf()
+    }
+    fn generate_png(&self, _: &RenderRequest) -> Result<Vec<u8>> {
+        Ok(STANDARD.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aQ1cAAAAASUVORK5CYII=").unwrap())
+    }
+    fn cache_identity(&self) -> String {
+        "png-fixture".into()
+    }
+}
+
+fn png_application() -> Application {
+    Application::configure().create()
+}
+
+// Adapted from Integration/PdfTest's local and disk PNG saves.
+#[laravel::test(app = crate::png_application)]
+async fn png_save_selects_image_output_and_rejects_pdf_only_options() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let path = root.path().join("invoice.PNG");
+    let disk = laravel::storage::fake("local")?;
+    let pdf = PdfBuilder::new(PngDriver).html("Invoice 391");
+    pdf.save(&path).await?;
+    pdf.clone().disk("local").save("invoices/391.png").await?;
+    let expected = PngDriver.generate_png(&pdf.request()?)?;
+    assert_eq!(std::fs::read(&path)?, expected);
+    assert_eq!(disk.get("invoices/391.png").await?, expected);
+    for invalid in [
+        pdf.clone().cache(),
+        pdf.meta(PdfMetadata {
+            title: Some("Invoice".into()),
+            ..Default::default()
+        }),
+        PdfBuilder::new(FakeDriver).html("PNG unsupported"),
+    ] {
+        assert!(matches!(
+            invalid.save(&path).await,
+            Err(Error::Unsupported(_))
+        ));
+        assert_eq!(std::fs::read(&path)?, expected);
+    }
     Ok(())
 }

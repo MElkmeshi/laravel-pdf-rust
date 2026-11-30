@@ -9,7 +9,12 @@ use std::{
 };
 use wait_timeout::ChildExt;
 
-fn execute(command: &mut Command, input: &[u8], timeout: Duration) -> Result<Vec<u8>> {
+fn execute(
+    command: &mut Command,
+    input: &[u8],
+    timeout: Duration,
+    signature: &[u8],
+) -> Result<Vec<u8>> {
     let mut stdin = tempfile::tempfile()?;
     stdin.write_all(input)?;
     stdin.seek(SeekFrom::Start(0))?;
@@ -39,9 +44,9 @@ fn execute(command: &mut Command, input: &[u8], timeout: Duration) -> Result<Vec
     stdout.seek(SeekFrom::Start(0))?;
     let mut bytes = Vec::new();
     stdout.take(64 * 1024 * 1024 + 1).read_to_end(&mut bytes)?;
-    if bytes.len() > 64 * 1024 * 1024 || !bytes.starts_with(b"%PDF-") {
+    if bytes.len() > 64 * 1024 * 1024 || !bytes.starts_with(signature) {
         return Err(Error::Backend(
-            "process returned invalid or oversized PDF".into(),
+            "process returned invalid or oversized output".into(),
         ));
     }
     Ok(bytes)
@@ -116,7 +121,7 @@ impl PdfDriver for WeasyPrintDriver {
             command.arg("--pdf-tags");
         }
         command.args(["-", "-"]);
-        execute(&mut command, html.as_bytes(), self.timeout)
+        execute(&mut command, html.as_bytes(), self.timeout, b"%PDF-")
     }
     fn cache_identity(&self) -> String {
         identity("weasyprint", (&self.binary, &self.arguments))
@@ -149,8 +154,8 @@ impl PhpBridgeDriver {
         }
     }
 }
-impl PdfDriver for PhpBridgeDriver {
-    fn generate_pdf(&self, request: &RenderRequest) -> Result<Vec<u8>> {
+impl PhpBridgeDriver {
+    fn render(&self, request: &RenderRequest, output: &str) -> Result<Vec<u8>> {
         request.options.validate()?;
         if self.engine == PhpEngine::Dompdf
             && (request.options.readiness.is_some()
@@ -162,10 +167,32 @@ impl PdfDriver for PhpBridgeDriver {
         {
             return Err(Error::Unsupported("browser-only options on DOMPDF"));
         }
-        let input = serde_json::json!({"engine": self.engine, "autoload": self.autoload, "config": self.config, "request": request, "pdf_options": puppeteer_options(request)});
+        let input = serde_json::json!({"engine": self.engine, "autoload": self.autoload, "config": self.config, "request": request, "pdf_options": puppeteer_options(request), "output": output});
         let mut command = Command::new(&self.php);
         command.args(["-r", include_str!("../../bridges/render.php")]);
-        execute(&mut command, &serde_json::to_vec(&input)?, self.timeout)
+        let signature = if output == "png" {
+            b"\x89PNG\r\n\x1a\n".as_slice()
+        } else {
+            b"%PDF-".as_slice()
+        };
+        execute(
+            &mut command,
+            &serde_json::to_vec(&input)?,
+            self.timeout,
+            signature,
+        )
+    }
+}
+
+impl PdfDriver for PhpBridgeDriver {
+    fn generate_pdf(&self, request: &RenderRequest) -> Result<Vec<u8>> {
+        self.render(request, "pdf")
+    }
+    fn generate_png(&self, request: &RenderRequest) -> Result<Vec<u8>> {
+        if self.engine == PhpEngine::Dompdf {
+            return Err(Error::Unsupported("PNG output on DOMPDF"));
+        }
+        self.render(request, "png")
     }
     fn cache_identity(&self) -> String {
         identity(

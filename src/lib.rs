@@ -1,17 +1,23 @@
 #![doc = include_str!("../README.md")]
 
 mod builder;
+pub mod config;
 pub mod drivers;
+mod factory;
 mod options;
 mod processing;
+mod queue;
 pub mod testing;
 
 #[cfg(doctest)]
 mod doc_examples;
 
 pub use builder::*;
+pub use config::{PdfCacheConfig, PdfConfig};
+pub use factory::{PdfFactory, service_provider};
 pub use options::*;
 pub use processing::{DefaultPdfEncrypter, PdfEncrypter, PdfPostProcessor, decrypt, decrypt_file};
+pub use queue::GeneratePdfJob;
 
 pub type Result<T> = std::result::Result<T, Error>;
 

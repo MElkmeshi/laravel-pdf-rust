@@ -15,14 +15,14 @@ We highly appreciate you sending us a postcard from your hometown, mentioning wh
 
 ## Installation
 
-Requires Rust 1.99 or newer, edition 2024. This private package is not published on crates.io. Use a local path dependency:
+Requires Rust 1.99 or newer, edition 2024. This package is not published on crates.io. Use a Git dependency:
 
 ```toml
 [dependencies]
-spatie-pdf = { path = "../laravel-pdf-rust" }
+spatie-laravel-pdf = { git = "https://github.com/spatie/laravel-pdf-rust" }
 ```
 
-The package depends on the published `laravel-rust` 0.1.0 crate, imported as `laravel`, with MiniJinja enabled. There is no bundled framework or stand-in. Run `cargo build --locked` or `./.agents/setup` to prepare the quality tools too. This repository must remain private and `publish = false` must remain set.
+The package depends on `laravel-rust` 0.1.0, imported as `laravel`, with MiniJinja enabled. Run `cargo build --locked` or `./.agents/setup` to prepare the quality tools too. The Cargo package has `publish = false`.
 
 ## Usage
 
@@ -46,11 +46,13 @@ pdf.view("pdfs.invoice", json!({"invoice": invoice}))
 
 Here, `pdf` is your application's configured `PdfFactory`, and `invoice` is your application's model.
 
-Views render through the framework's MiniJinja engine in an application context. Output methods are async and require a Tokio runtime. They return real framework HTTP responses and mail attachments, save through real storage disks, and dispatch a registered typed queue job. The service provider binds the configured factory for injection into handlers and jobs.
+Views render through the framework's MiniJinja engine in an application context. Output methods are async and require a Tokio runtime. They return framework HTTP responses and mail attachments, save through storage disks, and dispatch a registered typed queue job. Register `service_provider(factory)` in web and worker applications to bind the configured factory. The provider uses `spatie-laravel-package-tools` and reads a typed `PdfConfig` section from the environment before application overrides.
+
+Select an application-owned generation job with `PdfBuilder::job::<YourJob>()` on the factory's default builder. Its native queue, retry, timeout, and failure options remain available. Use `enqueue(path)` to retain its queue defaults, or `on_connection` and `on_queue` to override dispatch destinations. See [queued PDF generation](docs/basic-usage/queued-pdf-generation.md).
 
 There is no Blade parser. Use `.html` templates with Jinja syntax. Disk visibility comes from framework disk configuration, not a per-write flag. The cache requires a finite TTL, so `cache_forever` is no longer available. Mail delivery uses the framework's supported transports, not a package SMTP adapter.
 
-Start with [installation and setup](docs/installation-setup.md), [creating PDFs](docs/basic-usage/creating-pdfs.md), and the [parity inventory](PARITY.md).
+Start with [installation and setup](docs/installation-setup.md), [creating PDFs](docs/basic-usage/creating-pdfs.md), and [configuration](docs/drivers/configuration.md).
 
 ## Testing
 
@@ -58,13 +60,13 @@ Run `./scripts/check` for formatting, strict Clippy, tests, executable Markdown,
 
 ### Renderer tests
 
-The `Real framework / Chromium` CI job renders an actual MiniJinja invoice through HTTP responses, framework disk saves, sync dispatch, and serialized job execution, then checks PDF text and pages. Locally, install Chromium and `pdftotext`, then run `cargo test --test rendering real_framework -- --ignored`.
+The `Real framework / Chromium` CI job renders an actual MiniJinja invoice through HTTP responses, framework disk saves, sync dispatch, and serialized job execution, then checks PDF text and pages. It also verifies local, disk, and queued PNG saves. Locally, install Chromium and `pdftotext`, then run `cargo test --test rendering real_framework -- --ignored`.
 
 Other external engine tests in `tests/rendering.rs` are opt-in. Run `cargo test --test rendering -- --ignored` after installing Chromium, WeasyPrint, `pdftotext`, and the PHP engine dependencies. The PHP tests read `PDF_PHP_AUTOLOAD` and `PDF_NODE_MODULES`; set them to your application's Composer autoloader and Node modules directory. `CHROME_PATH` selects a Chromium binary for the native Chrome tests. The Browsershot test uses `/usr/bin/chromium`. Set `PDF_CHROME_NO_SANDBOX` only if your already isolated worker cannot run the browser sandbox.
 
-Markdown examples run with `cargo test --doc`. Hidden rustdoc lines provide application fixtures and assertions without wrapping the visible examples in invented helper functions. External renderer examples use a PDF fake for output operations, not live services. Configuration examples construct the real driver. Encryption and decryption examples process real PDF bytes. See [PARITY.md](PARITY.md) for which external engines have been verified.
+Markdown examples run with `cargo test --doc`. Hidden rustdoc lines provide application fixtures and assertions. External renderer examples use a PDF fake for output operations, not live services. Configuration examples construct the driver. Encryption and decryption examples process PDF bytes. Live cloud credentials, PHP engines, production mail delivery, and remote storage require separate deployment checks.
 
-Nothing here is published. Do not use a browser renderer on untrusted HTML or an unrestricted production network.
+Do not use a browser renderer on untrusted HTML or an unrestricted production network.
 
 ## Changelog
 

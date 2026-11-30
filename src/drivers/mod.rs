@@ -11,6 +11,10 @@ use sha2::{Digest, Sha256};
 
 pub trait PdfDriver: Send + Sync {
     fn generate_pdf(&self, request: &RenderRequest) -> Result<Vec<u8>>;
+    /// Browser screenshots for `.save("document.png")`.
+    fn generate_png(&self, _request: &RenderRequest) -> Result<Vec<u8>> {
+        Err(crate::Error::Unsupported("PNG output on this driver"))
+    }
     /// Stable across workers, different for every output-affecting configuration.
     fn cache_identity(&self) -> String;
     fn supports_readiness(&self) -> bool {

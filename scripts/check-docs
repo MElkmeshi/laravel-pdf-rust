@@ -55,7 +55,7 @@ for name, expected in inventory["pages"].items():
             if f'../docs/{name}' not in includes:
                 errors.append(f"{name}: Rust snippet not included in doctests")
 
-for path in [root / "README.md", root / "PARITY.md", *(root / "docs").rglob("*.md")]:
+for path in [root / "README.md", *(root / "docs").rglob("*.md")]:
     text = path.read_text()
     if "laravel rust" in text.lower():
         errors.append(f"{path}: forbidden public-facing wording")

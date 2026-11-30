@@ -3,11 +3,11 @@ title: Installation & setup
 weight: 4
 ---
 
-This package is not published to crates.io. Clone the private repository and add a path dependency:
+This package is not published to crates.io. Add a Git dependency:
 
 ```toml
 [dependencies]
-spatie-pdf = { path = "../laravel-pdf-rust" }
+spatie-laravel-pdf = { git = "https://github.com/spatie/laravel-pdf-rust" }
 laravel = { package = "laravel-rust", version = "=0.1.0", default-features = false, features = ["minijinja"] }
 ```
 
@@ -15,7 +15,7 @@ Enable the framework features your application needs, such as `database-sqlite` 
 
 ## Choosing a driver
 
-Requires Rust 1.99+. This package uses `laravel-rust` 0.1.0 with MiniJinja enabled. Set the driver on your application's default builder, or select a registered driver with `PdfFactory::driver`. Read environment variables in your application's configuration layer.
+Requires Rust 1.99+. This package uses `laravel-rust` 0.1.0 with MiniJinja enabled. Set the driver on your application's default builder, select `LARAVEL_PDF_DRIVER`, or choose a registered driver with `PdfFactory::driver`. The provider reads environment defaults into `PdfConfig`; application config files can override them.
 
 ### Browsershot driver (default)
 
@@ -86,14 +86,14 @@ Use your editor's Rust language support for completion and diagnostics.
 
 ## Publishing the config file
 
-There is no vendor-publish command or package config namespace. Create a `PdfFactory` with your default builder and register `PdfServiceProvider` with your application. See [configuration](drivers/configuration.md).
+There is no vendor-publish command. Create a `PdfFactory` with your default builder and register `service_provider(factory)` with your application. The provider registers typed settings, built-in driver selection, and the factory for injection. See [configuration](drivers/configuration.md).
 
 For example, with Chrome as the default:
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
 use laravel::Application;
-use spatie_pdf::{PdfBuilder, PdfFactory, PdfServiceProvider};
+use spatie_pdf::{PdfBuilder, PdfFactory, service_provider};
 use spatie_pdf::drivers::{ChromeConfig, ChromeDriver};
 
 let pdf = PdfFactory::new(
@@ -102,13 +102,13 @@ let pdf = PdfFactory::new(
 
 let application = Application::configure()
     .with_providers(move |providers| {
-        providers.add(PdfServiceProvider { factory: pdf });
+        providers.add(service_provider(pdf));
     })
     .create();
 # let _ = application;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
-Driver selection and cache configuration are application-local. Browser renderers can load URLs and local resources; run untrusted HTML in an isolated worker with restricted filesystem and egress.
+Driver selection and cache configuration are application-local. Without `LARAVEL_PDF_DRIVER`, the provider preserves the factory's driver. Browser renderers can load URLs and local resources; run untrusted HTML in an isolated worker with restricted filesystem and egress.
 
 Put templates in `resources/views` as `.html` files, for example `resources/views/pdfs/invoice.html` for `pdfs.invoice`. Use Jinja expressions such as `{{ invoice.id }}` and `{% extends 'layout' %}`. Blade is not available. View rendering, storage, cache, and queue calls run inside a framework request, job, command, or `application.scope(async || { ... }).await`. Output methods are async and use Tokio; synchronous rendering engines run on blocking tasks.

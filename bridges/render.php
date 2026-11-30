@@ -29,7 +29,7 @@ if ($input['engine'] === 'Dompdf') {
         $factor = ['Pixel' => 0.75, 'Inch' => 72, 'Centimeter' => 72 / 2.54, 'Millimeter' => 72 / 25.4][$paper['unit']];
         $dompdf->setPaper([0, 0, $paper['width'] * $factor, $paper['height'] * $factor], strtolower($options['orientation']));
     } else {
-        $dompdf->setPaper(strtolower($options['format'] ?? 'A4'), strtolower($options['orientation']));
+        $dompdf->setPaper(strtolower($options['format'] ?? 'Letter'), strtolower($options['orientation']));
     }
     $dompdf->loadHtml($html);
     $dompdf->render();
@@ -59,4 +59,6 @@ if ($remote = ($config['remote_instance'] ?? null)) {
 if ($ready = $options['readiness']) {
     $browser->waitForFunction($ready['expression'], null, $ready['timeout_ms']);
 }
-echo $browser->pdf();
+echo ($input['output'] ?? 'pdf') === 'png'
+    ? $browser->setScreenshotType('png')->screenshot()
+    : $browser->pdf();

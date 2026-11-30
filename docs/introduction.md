@@ -29,6 +29,4 @@ Use [queued generation](basic-usage/queued-pdf-generation.md) to dispatch the ty
 
 [Testing PDFs](basic-usage/testing-pdfs.md) describes the optional package fake for application-level assertions. The package's own integration tests use real framework views, HTTP routing, local disks, cache, and queue execution; renderer tests additionally generate and inspect actual PDFs.
 
-## We got badges
-
-This private package is unpublished. There are no release badges.
+The source is available on [GitHub](https://github.com/spatie/laravel-pdf-rust). Install it as a Git dependency; it is not published on crates.io.

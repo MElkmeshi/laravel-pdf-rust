@@ -56,11 +56,14 @@ async fn real_framework_view_http_storage_and_queue_render_invoice_content() -> 
         )]))
         .with_config(|config, _| {
             config.queue.default = "sync".into();
+            let pdf = config.section_mut::<PdfConfig>();
+            pdf.driver = Some("chrome".into());
+            pdf.chrome = chrome().config;
         })
         .with_providers(|providers| {
-            providers.add(PdfServiceProvider {
-                factory: PdfFactory::new(PdfBuilder::new(chrome())),
-            });
+            providers.add(service_provider(PdfFactory::new(PdfBuilder::new(
+                testing::FakeDriver,
+            ))));
         })
         .with_routing(|routing, _| {
             routing.routes(|route| {
@@ -122,6 +125,40 @@ async fn real_framework_view_http_storage_and_queue_render_invoice_content() -> 
         Ok(())
     })
     .await
+}
+
+fn png_application() -> laravel::Application {
+    laravel::Application::configure()
+        .with_providers(|providers| {
+            providers.add(service_provider(PdfFactory::new(PdfBuilder::new(chrome()))));
+        })
+        .create()
+}
+
+// Adapted from Integration/PdfTest's local and disk PNG save contracts.
+#[laravel::test(app = crate::png_application)]
+#[ignore = "requires Chromium"]
+async fn real_framework_saves_png_to_local_path_and_disk(app: laravel::Application) -> Result<()> {
+    use laravel::testing::RunsJobs;
+
+    let directory = tempfile::tempdir()?;
+    let local = directory.path().join("invoice.PNG");
+    let disk = laravel::storage::fake("local")?;
+    let pdf = PdfBuilder::new(chrome()).html("<h1>Invoice 391</h1>");
+    pdf.save(&local).await?;
+    pdf.clone().disk("local").save("invoice.png").await?;
+    let job = pdf.disk("local").queued("queued.png")?;
+    app.job(job).await.assert_succeeded();
+    for bytes in [
+        std::fs::read(local)?,
+        disk.get("invoice.png").await?.to_vec(),
+        disk.get("queued.png").await?.to_vec(),
+    ] {
+        assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
+        assert!(u32::from_be_bytes(bytes[16..20].try_into().unwrap()) > 0);
+        assert!(u32::from_be_bytes(bytes[20..24].try_into().unwrap()) > 0);
+    }
+    Ok(())
 }
 
 #[tokio::test]
@@ -221,10 +258,23 @@ async fn php_bridges_use_the_real_dompdf_and_browsershot_engines() -> Result<()>
         if engine == PhpEngine::Browsershot {
             driver.config = serde_json::json!({"chrome_path": "/usr/bin/chromium", "no_sandbox": std::env::var_os("PDF_CHROME_NO_SANDBOX").is_some(), "node_modules_path": std::env::var("PDF_NODE_MODULES").expect("set PDF_NODE_MODULES")});
         }
-        let bytes = PdfBuilder::new(driver)
-            .html(format!(
-                "<h1>Invoice 391</h1>{PAGE_BREAK}<h1>Second page</h1>"
-            ))
+        let pdf = PdfBuilder::new(driver).html(format!(
+            "<h1>Invoice 391</h1>{PAGE_BREAK}<h1>Second page</h1>"
+        ));
+        let default = lopdf::Document::load_mem(&pdf.generate_pdf_content().await?)?;
+        let page = default.get_dictionary(*default.get_pages().values().next().unwrap())?;
+        let media = page.get(b"MediaBox")?.as_array()?;
+        assert_eq!(media[2].as_float()?, 612.0);
+        assert_eq!(media[3].as_float()?, 792.0);
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("invoice.png");
+        if engine == PhpEngine::Browsershot {
+            pdf.save(&path).await?;
+            assert!(std::fs::read(&path)?.starts_with(b"\x89PNG\r\n\x1a\n"));
+        } else {
+            assert!(matches!(pdf.save(&path).await, Err(Error::Unsupported(_))));
+        }
+        let bytes = pdf
             .format(Format::A5)
             .meta(PdfMetadata {
                 title: Some("Bridge invoice".into()),

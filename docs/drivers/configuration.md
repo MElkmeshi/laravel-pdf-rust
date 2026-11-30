@@ -7,7 +7,32 @@ PDF supports configuration-based customization, allowing you to set default opti
 
 ## Registering configuration
 
-Configuration is application-owned data. Register `PdfServiceProvider` to bind an application-local `PdfFactory`. No package config namespace is merged into the framework.
+Register `service_provider(factory)` to bind an application-local `PdfFactory` and a typed `PdfConfig` section. The provider reads environment defaults before application config files run. Application container bindings can replace the factory entirely.
+
+```rust
+use laravel::{Application, config::Env};
+use spatie_pdf::{PdfBuilder, PdfConfig, PdfFactory, service_provider};
+use spatie_pdf::drivers::{ChromeConfig, ChromeDriver};
+
+let app = Application::configure()
+    .replace_env(Env::default())
+    .with_providers(|providers| {
+        let factory = PdfFactory::new(PdfBuilder::new(
+            ChromeDriver::trusted_network(ChromeConfig::default()),
+        ));
+        providers.add(service_provider(factory));
+    })
+    .with_config(|config, _| {
+        let pdf = config.section_mut::<PdfConfig>();
+        pdf.cache.automatic = true;
+        pdf.cache.prefix = "invoices".into();
+        pdf.chrome.flags.push("--disable-extensions".into());
+    })
+    .create();
+# assert!(app.config().section::<PdfConfig>().cache.automatic);
+```
+
+Set `pdf.driver = Some("chrome".into())` to use the section's Chrome settings instead of an explicitly supplied driver. Without a selected name, the factory's driver is unchanged.
 
 ## Selecting a Driver
 
@@ -186,7 +211,21 @@ Remote loading is disabled by default. You can also configure `font_dir` and `fo
 
 ## Environment Variables
 
-You can use environment variables to configure PDF generation. Read them in your application's configuration layer and pass typed values to the drivers. The library does not silently read credentials or change process-global environment variables.
+The provider reads these variables through `Env`, without changing process-global variables:
+
+- `LARAVEL_PDF_DRIVER`: `chrome`, `browsershot`, `dompdf`, `weasyprint`, `cloudflare`, `gotenberg`, `lambda`, or a name registered on your factory. Unset preserves the supplied factory driver.
+- `LARAVEL_PDF_CACHE_AUTOMATIC`, `LARAVEL_PDF_CACHE_STORE`, and `LARAVEL_PDF_CACHE_TTL` (seconds). Defaults are false, the framework's default store, and 86400 seconds. `.dont_cache()` opts out per document; `.cache_for()` overrides the lifetime.
+- `LARAVEL_PDF_CHROME_BINARY`, `LARAVEL_PDF_CHROME_NO_SANDBOX`, `LARAVEL_PDF_CHROME_STARTUP_TIMEOUT` (seconds), and `LARAVEL_PDF_CHROME_OPERATION_TIMEOUT` (milliseconds).
+- `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`.
+- `GOTENBERG_URL`, `GOTENBERG_USERNAME`, and `GOTENBERG_PASSWORD`.
+- `LARAVEL_PDF_WEASYPRINT_BINARY`.
+- `LARAVEL_PDF_PHP_BINARY` and `LARAVEL_PDF_PHP_AUTOLOAD` for the PHP bridge.
+- `LARAVEL_PDF_NODE_BINARY`, `LARAVEL_PDF_NPM_BINARY`, `LARAVEL_PDF_INCLUDE_PATH`, `LARAVEL_PDF_CHROME_PATH`, `LARAVEL_PDF_NODE_MODULES_PATH`, `LARAVEL_PDF_BIN_PATH`, `LARAVEL_PDF_TEMP_PATH`, `LARAVEL_PDF_WRITE_OPTIONS_TO_FILE`, and `LARAVEL_PDF_NO_SANDBOX` for Browsershot and Lambda.
+- `LARAVEL_PDF_DOMPDF_REMOTE_ENABLED`, `LARAVEL_PDF_DOMPDF_CHROOT`, `LARAVEL_PDF_DOMPDF_FONT_DIR`, and `LARAVEL_PDF_DOMPDF_FONT_CACHE`.
+
+Use the typed section for flags, child-process environment, WeasyPrint timeout/arguments, and other settings without environment variables. Invalid booleans and numeric values cause framework startup validation to fail. Invalid selected drivers or missing selected cloud credentials fail factory resolution; unselected cloud drivers need no credentials.
+
+The native Chrome driver always uses a temporary profile. It has one operation timeout rather than a separate HTML-loading timeout. Configure queue job types with `PdfBuilder::job::<YourJob>()` and encryption implementations with `.encrypter(...)` on factory defaults. `PdfFactory::decrypt` and `decrypt_file` use that configured encrypter.
 
 ## Runtime Driver Switching
 
