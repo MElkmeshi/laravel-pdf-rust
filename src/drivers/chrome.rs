@@ -98,8 +98,8 @@ impl Cdp {
         }
     }
 }
-impl PdfDriver for ChromeDriver {
-    fn generate_pdf(&self, request: &RenderRequest) -> Result<Vec<u8>> {
+impl ChromeDriver {
+    fn render(&self, request: &RenderRequest, method: &str) -> Result<Vec<u8>> {
         request.options.validate()?;
         if !request.options.browser_options.is_empty() {
             return Err(Error::Unsupported(
@@ -202,6 +202,19 @@ impl PdfDriver for ChromeDriver {
         }
         cdp.timeout = self.config.operation_timeout;
         cdp.call("Runtime.evaluate", json!({"expression": "document.fonts.ready.then(() => true)", "awaitPromise": true, "returnByValue": true}))?;
+        if method == "Page.captureScreenshot" {
+            let result = cdp.call(
+                method,
+                json!({"format": "png", "captureBeyondViewport": true}),
+            )?;
+            return STANDARD
+                .decode(
+                    result["data"]
+                        .as_str()
+                        .ok_or_else(|| Error::Backend("Chrome returned no PNG".into()))?,
+                )
+                .map_err(|_| Error::Backend("Chrome returned invalid PNG encoding".into()));
+        }
         let options = &request.options;
         let (width, height) = options.dimensions_inches();
         let mut params = json!({"printBackground": true, "paperWidth": width, "paperHeight": height, "landscape": options.orientation == Orientation::Landscape, "generateTaggedPDF": options.tagged, "generateDocumentOutline": options.document_outline});
@@ -228,7 +241,7 @@ impl PdfDriver for ChromeDriver {
             params["footerTemplate"] =
                 json!(request.footer_html.as_deref().unwrap_or("<span></span>"));
         }
-        let result = cdp.call("Page.printToPDF", params)?;
+        let result = cdp.call(method, params)?;
         STANDARD
             .decode(
                 result["data"]
@@ -236,6 +249,15 @@ impl PdfDriver for ChromeDriver {
                     .ok_or_else(|| Error::Backend("Chrome returned no PDF".into()))?,
             )
             .map_err(|_| Error::Backend("Chrome returned invalid PDF encoding".into()))
+    }
+}
+
+impl PdfDriver for ChromeDriver {
+    fn generate_pdf(&self, request: &RenderRequest) -> Result<Vec<u8>> {
+        self.render(request, "Page.printToPDF")
+    }
+    fn generate_png(&self, request: &RenderRequest) -> Result<Vec<u8>> {
+        self.render(request, "Page.captureScreenshot")
     }
     fn cache_identity(&self) -> String {
         identity("chrome", &self.config)

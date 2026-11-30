@@ -1,18 +1,12 @@
 use crate::{drivers::PdfDriver, *};
 use base64::{Engine, engine::general_purpose::STANDARD};
-use laravel::{
-    cache::Repository,
-    container::{Inject, Registrar},
-    foundation::ServiceProvider,
-    http::Response,
-    mail::Attachment,
-    queue::{self, Queueable, job},
-    storage::Disk,
-};
+use laravel::{cache::Repository, queue::Job};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, path::Path, sync::Arc, time::Duration};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
+
+mod output;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct View {
@@ -50,17 +44,21 @@ pub struct DefaultPdfCache {
 #[derive(Clone)]
 pub struct PdfBuilder {
     pub document: PdfDocument,
-    driver: Arc<dyn PdfDriver>,
-    encrypter: Arc<dyn PdfEncrypter>,
+    pub(crate) driver: Arc<dyn PdfDriver>,
+    pub(crate) encrypter: Arc<dyn PdfEncrypter>,
     processors: Vec<Arc<dyn PdfPostProcessor>>,
     cache: Option<DefaultPdfCache>,
-    cache_enabled: bool,
-    cache_ttl: Duration,
+    pub(crate) cache_config: PdfCacheConfig,
+    cache_enabled: Option<bool>,
+    cache_ttl: Option<Duration>,
     cache_key: Option<String>,
     headers: http::HeaderMap,
     disposition: &'static str,
-    disk_name: Option<String>,
+    pub(crate) disk_name: Option<String>,
     recorder: Option<testing::PdfFake>,
+    dispatch: crate::queue::DispatchPdf,
+    connection: Option<String>,
+    queue: Option<String>,
 }
 
 impl std::fmt::Debug for PdfBuilder {
@@ -82,13 +80,17 @@ impl PdfBuilder {
             encrypter: Arc::new(DefaultPdfEncrypter),
             processors: vec![],
             cache: None,
-            cache_enabled: false,
-            cache_ttl: Duration::from_secs(86400),
+            cache_config: PdfCacheConfig::default(),
+            cache_enabled: None,
+            cache_ttl: None,
             cache_key: None,
             headers: http::HeaderMap::new(),
             disposition: "inline",
             disk_name: None,
             recorder: None,
+            dispatch: crate::queue::dispatch::<GeneratePdfJob>,
+            connection: None,
+            queue: None,
         }
     }
     pub fn set_driver(mut self, driver: impl PdfDriver + 'static) -> Self {
@@ -249,12 +251,12 @@ impl PdfBuilder {
         self
     }
     pub fn cache(mut self) -> Self {
-        self.cache_enabled = true;
+        self.cache_enabled = Some(true);
         self
     }
     pub fn cache_for(mut self, ttl: Duration) -> Self {
-        self.cache_enabled = true;
-        self.cache_ttl = ttl;
+        self.cache_enabled = Some(true);
+        self.cache_ttl = Some(ttl);
         self
     }
     pub fn cache_until(self, deadline: std::time::SystemTime) -> Self {
@@ -265,12 +267,12 @@ impl PdfBuilder {
         )
     }
     pub fn cache_key(mut self, key: impl Into<String>) -> Self {
-        self.cache_enabled = true;
+        self.cache_enabled = Some(true);
         self.cache_key = Some(key.into());
         self
     }
     pub fn dont_cache(mut self) -> Self {
-        self.cache_enabled = false;
+        self.cache_enabled = Some(false);
         self
     }
     pub fn disk(mut self, name: impl Into<String>) -> Self {
@@ -341,12 +343,17 @@ impl PdfBuilder {
             fake.record(testing::Operation::Generated, self, &request)?;
             return testing::dummy_pdf();
         }
-        let cache = if self.cache_enabled {
-            Some(
-                self.cache
-                    .as_ref()
-                    .ok_or(Error::Unsupported("caching without a cache store"))?,
-            )
+        let cache = if self.cache_enabled.unwrap_or(self.cache_config.automatic) {
+            Some(match &self.cache {
+                Some(cache) => cache.clone(),
+                None => DefaultPdfCache {
+                    store: match &self.cache_config.store {
+                        Some(name) => laravel::cache::store(name)?,
+                        None => laravel::cache::manager().default_store()?,
+                    },
+                    prefix: self.cache_config.prefix.clone(),
+                },
+            })
         } else {
             None
         };
@@ -362,14 +369,14 @@ impl PdfBuilder {
                 .collect::<Vec<_>>(),
         ))?;
         let fingerprint = format!("{:x}", Sha256::digest(fingerprint));
-        let key = cache.map(|cache| {
+        let key = cache.as_ref().map(|cache| {
             format!(
                 "{}:{}",
                 cache.prefix,
                 self.cache_key.as_deref().unwrap_or(&fingerprint)
             )
         });
-        if let (Some(cache), Some(key)) = (cache, &key)
+        if let (Some(cache), Some(key)) = (&cache, &key)
             && let Some(encoded) = cache.store.get::<String>(key).await?
         {
             return STANDARD
@@ -380,112 +387,20 @@ impl PdfBuilder {
         let bytes = tokio::task::spawn_blocking(move || builder.generate(&request))
             .await
             .map_err(|error| Error::Backend(error.to_string()))??;
-        if let (Some(cache), Some(key)) = (cache, &key) {
+        if let (Some(cache), Some(key)) = (&cache, &key) {
             cache
                 .store
-                .put(key, STANDARD.encode(&bytes), self.cache_ttl)
+                .put(
+                    key,
+                    STANDARD.encode(&bytes),
+                    self.cache_ttl.unwrap_or(self.cache_config.ttl),
+                )
                 .await?;
         }
         Ok(bytes)
     }
     pub async fn base64(&self) -> Result<String> {
         Ok(STANDARD.encode(self.generate_pdf_content().await?))
-    }
-    pub async fn save(&self, path: impl AsRef<Path>) -> Result<()> {
-        if let Some(fake) = &self.recorder {
-            return fake.record(
-                testing::Operation::Saved(path.as_ref().to_string_lossy().into()),
-                self,
-                &self.request()?,
-            );
-        }
-        if let Some(name) = &self.disk_name {
-            let disk = laravel::storage::disk(name)?;
-            return self
-                .save_on_disk(
-                    &disk,
-                    path.as_ref()
-                        .to_str()
-                        .ok_or_else(|| Error::Invalid("disk path must be UTF-8".into()))?,
-                )
-                .await;
-        }
-        std::fs::write(path, self.generate_pdf_content().await?)?;
-        Ok(())
-    }
-    pub async fn save_on_disk(&self, disk: &Disk, path: &str) -> Result<()> {
-        if let Some(fake) = &self.recorder {
-            return fake.record(
-                testing::Operation::Saved(path.into()),
-                self,
-                &self.request()?,
-            );
-        }
-        disk.put(path, self.generate_pdf_content().await?).await?;
-        Ok(())
-    }
-    pub async fn to_response(&self) -> Result<Response> {
-        let name = if self.document.name.is_empty() {
-            "document.pdf"
-        } else {
-            &self.document.name
-        };
-        if name.chars().any(|character| character.is_control()) {
-            return Err(Error::Invalid("control character in PDF filename".into()));
-        }
-        let fallback: String = name
-            .chars()
-            .map(|character| {
-                if character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_') {
-                    character
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-        let encoded: String = name
-            .as_bytes()
-            .iter()
-            .map(|byte| {
-                if byte.is_ascii_alphanumeric() || b".-_".contains(byte) {
-                    (*byte as char).to_string()
-                } else {
-                    format!("%{byte:02X}")
-                }
-            })
-            .collect();
-        let bytes = if let Some(fake) = &self.recorder {
-            fake.record(testing::Operation::Responded, self, &self.request()?)?;
-            testing::dummy_pdf()?
-        } else {
-            self.generate_pdf_content().await?
-        };
-        let mut response = Response::new(bytes);
-        *response.headers_mut() = self.headers.clone();
-        response.headers_mut().insert(
-            http::header::CONTENT_TYPE,
-            http::HeaderValue::from_static("application/pdf"),
-        );
-        response.headers_mut().insert(
-            http::header::CONTENT_DISPOSITION,
-            http::HeaderValue::from_str(&format!(
-                "{}; filename=\"{fallback}\"; filename*=UTF-8''{encoded}",
-                self.disposition
-            ))
-            .map_err(|_| Error::Invalid("invalid filename".into()))?,
-        );
-        Ok(response)
-    }
-    pub async fn to_mail_attachment(&self) -> Result<Attachment> {
-        Ok(Attachment::from_bytes(
-            self.generate_pdf_content().await?,
-            if self.document.name.is_empty() {
-                "document.pdf".to_owned()
-            } else {
-                self.document.name.clone()
-            },
-        )
-        .content_type("application/pdf"))
     }
     pub fn queued(&self, path: impl Into<String>) -> Result<GeneratePdfJob> {
         if !self.processors.is_empty() {
@@ -508,6 +423,28 @@ impl PdfBuilder {
         queue_name: &str,
         path: impl Into<String>,
     ) -> Result<GeneratePdfJob> {
+        self.clone().on_queue(queue_name).enqueue(path).await
+    }
+
+    /// Select an application job wrapping the serializable PDF payload.
+    /// Its native `#[job]` options, handler, and failure hook belong to the application.
+    pub fn job<J: Job + From<GeneratePdfJob>>(mut self) -> Self {
+        self.dispatch = crate::queue::dispatch::<J>;
+        self
+    }
+
+    pub fn on_connection(mut self, connection: impl Into<String>) -> Self {
+        self.connection = Some(connection.into());
+        self
+    }
+
+    pub fn on_queue(mut self, queue: impl Into<String>) -> Self {
+        self.queue = Some(queue.into());
+        self
+    }
+
+    /// Dispatch using the selected job's native queue defaults unless explicitly overridden.
+    pub async fn enqueue(&self, path: impl Into<String>) -> Result<GeneratePdfJob> {
         let job = self.queued(path)?;
         if let Some(fake) = &self.recorder {
             fake.record(
@@ -517,113 +454,8 @@ impl PdfBuilder {
             )?;
             return Ok(job);
         }
-        queue::dispatch(job.clone()).on_queue(queue_name).await?;
+        (self.dispatch)(job.clone(), self.connection.clone(), self.queue.clone()).await?;
         Ok(job)
-    }
-}
-
-/// Rendered input stored by the framework queue. Use framework chains for follow-up jobs.
-#[derive(Debug, Clone, Serialize, Deserialize, Queueable)]
-pub struct GeneratePdfJob {
-    pub request: RenderRequest,
-    pub metadata: Option<PdfMetadata>,
-    pub encryption: Option<PdfEncryption>,
-    pub path: String,
-    pub disk: Option<String>,
-    pub driver: String,
-    pub encrypter: String,
-}
-impl GeneratePdfJob {
-    pub async fn generate(
-        &self,
-        driver: Arc<dyn PdfDriver>,
-        encrypter: Arc<dyn PdfEncrypter>,
-    ) -> Result<()> {
-        if driver.cache_identity() != self.driver {
-            return Err(Error::Invalid(
-                "queued PDF driver configuration does not match".into(),
-            ));
-        }
-        if encrypter.cache_identity() != self.encrypter {
-            return Err(Error::Invalid(
-                "queued PDF encrypter configuration does not match".into(),
-            ));
-        }
-        let mut builder = PdfBuilder::with_driver(driver).html(&self.request.html);
-        builder.document.header_html = self.request.header_html.clone();
-        builder.document.footer_html = self.request.footer_html.clone();
-        builder.document.options = self.request.options.clone();
-        builder.document.metadata = self.metadata.clone();
-        builder.document.encryption = self.encryption.clone();
-        builder.encrypter = encrypter;
-        builder.disk_name = self.disk.clone();
-        builder.save(&self.path).await
-    }
-}
-
-#[job(name = "spatie.pdf.generate")]
-impl GeneratePdfJob {
-    async fn handle(self, factory: Inject<PdfFactory>) -> laravel::Result<()> {
-        let driver = if self.driver == factory.defaults.driver.cache_identity() {
-            factory.defaults.driver.clone()
-        } else {
-            factory
-                .drivers
-                .values()
-                .find(|driver| driver.cache_identity() == self.driver)
-                .cloned()
-                .ok_or_else(|| Error::Invalid("queued PDF driver is not registered".into()))?
-        };
-        self.generate(driver, factory.defaults.encrypter.clone())
-            .await?;
-        Ok(())
-    }
-}
-
-#[derive(Clone)]
-pub struct PdfFactory {
-    defaults: PdfBuilder,
-    drivers: BTreeMap<String, Arc<dyn PdfDriver>>,
-}
-impl PdfFactory {
-    pub fn new(defaults: PdfBuilder) -> Self {
-        Self {
-            defaults,
-            drivers: BTreeMap::new(),
-        }
-    }
-    pub fn defaults(&mut self, defaults: PdfBuilder) {
-        self.defaults = defaults;
-    }
-    pub fn builder(&self) -> PdfBuilder {
-        self.defaults.clone()
-    }
-    pub fn html(&self, html: impl Into<String>) -> PdfBuilder {
-        self.builder().html(html)
-    }
-    pub fn view(&self, name: impl Into<String>, data: Value) -> PdfBuilder {
-        self.builder().view(name, data)
-    }
-    pub fn register_driver(&mut self, name: impl Into<String>, driver: impl PdfDriver + 'static) {
-        self.drivers.insert(name.into(), Arc::new(driver));
-    }
-    pub fn driver(&self, name: &str) -> Result<PdfBuilder> {
-        let mut builder = self.builder();
-        builder.driver = self
-            .drivers
-            .get(name)
-            .ok_or_else(|| Error::Invalid(format!("unknown driver: {name}")))?
-            .clone();
-        Ok(builder)
-    }
-}
-
-pub struct PdfServiceProvider {
-    pub factory: PdfFactory,
-}
-impl ServiceProvider for PdfServiceProvider {
-    fn register(&self, app: &mut Registrar) {
-        app.instance(self.factory.clone());
     }
 }
 

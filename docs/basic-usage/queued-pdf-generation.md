@@ -3,7 +3,7 @@ title: Queued PDF generation
 weight: 6
 ---
 
-`GeneratePdfJob` is a real framework `Queueable` job registered as `spatie.pdf.generate`. Register `PdfServiceProvider` in the producer and worker applications so the handler can resolve the factory and its driver configuration.
+`GeneratePdfJob` is a framework `Queueable` job registered as `spatie.pdf.generate`. Register `service_provider(factory)` in the producer and worker applications so the handler can resolve the factory and its driver configuration.
 
 ## Basic usage
 
@@ -41,7 +41,48 @@ queue::dispatch(job).on_connection("database").on_queue("pdfs").await?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
-Use framework chains and typed callback jobs for follow-ups. The old string-named `Job` payloads and manual `completed`/`failed` methods are removed. Framework workers own retries, acknowledgement, and terminal failure handling. An application wrapper job can set its own retry policy and call `GeneratePdfJob::generate` with the configured driver and encrypter.
+Use framework chains and typed callback jobs for follow-ups. Framework workers own retries, acknowledgement, and terminal failure handling.
+
+## Replacing the generation job
+
+Wrap `GeneratePdfJob` in your own native job and select it on the factory's default builder. This applies to every builder produced by that factory, including named drivers. Your handler can call `run(&factory)` to retain driver and encrypter resolution, and can define a native `failed` hook.
+
+```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
+use laravel::{container::Inject, queue::{self, Queueable, job}, time::ToSpan};
+use spatie_pdf::{GeneratePdfJob, PdfBuilder, PdfFactory};
+# use spatie_pdf::testing::FakeDriver;
+
+#[derive(Queueable)]
+struct InvoicePdf { pdf: GeneratePdfJob }
+
+impl From<GeneratePdfJob> for InvoicePdf {
+    fn from(pdf: GeneratePdfJob) -> Self { Self { pdf } }
+}
+
+#[job(name = "app.invoice-pdf", queue = "invoices", tries = 5, timeout = 2.minutes())]
+impl InvoicePdf {
+    async fn handle(self, factory: Inject<PdfFactory>) -> laravel::Result<()> {
+        self.pdf.run(&factory).await?;
+        Ok(())
+    }
+}
+
+# let driver = FakeDriver;
+let factory = PdfFactory::new(PdfBuilder::new(driver).job::<InvoicePdf>());
+# let fake = queue::fake();
+factory.html("Invoice 391").disk("local")
+    .on_connection("database")
+    .enqueue("invoices/391.pdf").await?;
+# fake.assert_pushed_where::<InvoicePdf>(|job| job.queue() == "invoices" && job.connection() == "database");
+# fake.assert_not_pushed::<GeneratePdfJob>();
+# Ok(())
+# })?;
+# Ok::<(), spatie_pdf::Error>(())
+```
+
+`enqueue` preserves the custom job's default queue. `.on_queue("urgent")` or `save_queued("urgent", path)` overrides it. To use native chains, delays, groups, or deduplication, wrap the payload returned by `.queued(path)?` yourself and pass your job to `queue::dispatch` or `queue::chain`.
 
 ## Limitations
 
