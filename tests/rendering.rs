@@ -26,13 +26,111 @@ fn text(bytes: &[u8]) -> String {
     String::from_utf8(result.stdout).unwrap()
 }
 
-#[test]
+#[tokio::test]
 #[ignore = "requires Chromium and pdftotext"]
-fn native_chrome_executes_javascript_waits_and_renders_paginated_headers() -> Result<()> {
+async fn real_framework_view_http_storage_and_queue_render_invoice_content() -> Result<()> {
+    use http_body_util::BodyExt;
+    use laravel::{
+        Application,
+        config::Env,
+        container::Inject,
+        testing::{MakesHttpRequests, RunsJobs},
+    };
+    use serde_json::json;
+
+    let root = tempfile::tempdir()?;
+    let views = root.path().join("resources/views");
+    std::fs::create_dir_all(&views)?;
+    std::fs::write(
+        views.join("layout.html"),
+        "<html><body>{% block body %}{% endblock %}</body></html>",
+    )?;
+    std::fs::write(
+        views.join("invoice.html"),
+        "{% extends 'layout' %}{% block body %}<h1>Invoice {{ number }}</h1><p>{{ company }} owes {{ total * 2 }}</p>{% endblock %}",
+    )?;
+    let app = Application::configure()
+        .replace_env(Env::from_iter([(
+            "APP_BASE_PATH",
+            root.path().to_str().unwrap(),
+        )]))
+        .with_config(|config, _| {
+            config.queue.default = "sync".into();
+        })
+        .with_providers(|providers| {
+            providers.add(PdfServiceProvider {
+                factory: PdfFactory::new(PdfBuilder::new(chrome())),
+            });
+        })
+        .with_routing(|routing, _| {
+            routing.routes(|route| {
+                route.get("/invoice", |pdf: Inject<PdfFactory>| async move {
+                    pdf.view(
+                        "invoice",
+                        json!({"number":391,"company":"A & B","total":127}),
+                    )
+                    .name("invoice-391")
+                    .download()
+                    .to_response()
+                    .await
+                    .map_err(laravel::Error::from)
+                });
+            });
+        })
+        .create();
+    app.get("/invoice")
+        .await
+        .assert_ok()
+        .assert_header("content-type", "application/pdf")
+        .assert_see("%PDF-");
+    let job = app
+        .scope(async || {
+            let pdf = PdfBuilder::new(chrome()).view(
+                "invoice",
+                json!({"number":391,"company":"A & B","total":127}),
+            );
+            let response = pdf.to_response().await?;
+            let bytes = response
+                .into_http()
+                .into_body()
+                .collect()
+                .await
+                .unwrap()
+                .to_bytes();
+            assert!(text(&bytes).contains("A & B owes 254"));
+            assert!(!text(&bytes).contains("{{"));
+            pdf.clone().disk("local").save("direct.pdf").await?;
+            pdf.clone()
+                .disk("local")
+                .save_queued("pdfs", "sync.pdf")
+                .await?;
+            let disk = laravel::storage::disk("local")?;
+            for path in ["direct.pdf", "sync.pdf"] {
+                let bytes = disk.get(path).await?;
+                assert_eq!(lopdf::Document::load_mem(&bytes)?.get_pages().len(), 1);
+                let rendered = text(&bytes);
+                assert!(rendered.contains("Invoice 391"));
+                assert!(rendered.contains("A & B owes 254"));
+            }
+            pdf.disk("local").queued("restored.pdf")
+        })
+        .await?;
+    app.job(job).await.assert_succeeded();
+    app.scope(async || {
+        let bytes = laravel::storage::disk("local")?.get("restored.pdf").await?;
+        assert!(text(&bytes).contains("A & B owes 254"));
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "requires Chromium and pdftotext"]
+async fn native_chrome_executes_javascript_waits_and_renders_paginated_headers() -> Result<()> {
     let bytes = PdfBuilder::new(chrome()).html(format!("<html><body><h1>First invoice</h1><a href='https://example.com/invoice/391'>Invoice link</a>{PAGE_BREAK}<h1>Second invoice</h1><div id='async'></div><script>setTimeout(() => {{ document.getElementById('async').textContent = 'ASYNC READY 391'; window.pdfReady = true; }}, 150)</script></body></html>"))
         .header_html("<div style='font-size:12px'>Spatie header</div>")
         .footer_html(format!("<div style='font-size:12px'>Page {PAGE_NUMBER} of {TOTAL_PAGES}</div>"))
-        .margins(20.0, 11.0, 22.0, 13.0, Unit::Millimeter).format(Format::A4).landscape().tagged().document_outline().wait_until_ready().generate_pdf_content()?;
+        .margins(20.0, 11.0, 22.0, 13.0, Unit::Millimeter).format(Format::A4).landscape().tagged().document_outline().wait_until_ready().generate_pdf_content().await?;
     let document = lopdf::Document::load_mem(&bytes)?;
     assert_eq!(document.get_pages().len(), 2);
     let output = text(&bytes);
@@ -70,14 +168,15 @@ fn native_chrome_executes_javascript_waits_and_renders_paginated_headers() -> Re
     Ok(())
 }
 
-#[test]
+#[tokio::test]
 #[ignore = "requires Chromium"]
-fn readiness_timeout_is_an_error_and_page_ranges_select_pages() -> Result<()> {
+async fn readiness_timeout_is_an_error_and_page_ranges_select_pages() -> Result<()> {
     assert!(matches!(
         PdfBuilder::new(chrome())
             .html("<h1>Never ready</h1>")
             .wait_for("false", Duration::from_millis(120))
-            .generate_pdf_content(),
+            .generate_pdf_content()
+            .await,
         Err(Error::Timeout)
     ));
     let bytes = PdfBuilder::new(chrome())
@@ -85,7 +184,8 @@ fn readiness_timeout_is_an_error_and_page_ranges_select_pages() -> Result<()> {
         .paper_size(100.0, 180.0, Unit::Millimeter)
         .page_ranges("2-3")
         .scale(0.7)
-        .generate_pdf_content()?;
+        .generate_pdf_content()
+        .await?;
     assert_eq!(lopdf::Document::load_mem(&bytes)?.get_pages().len(), 2);
     let output = text(&bytes);
     assert!(!output.contains("one"));
@@ -94,16 +194,17 @@ fn readiness_timeout_is_an_error_and_page_ranges_select_pages() -> Result<()> {
     Ok(())
 }
 
-#[test]
+#[tokio::test]
 #[ignore = "requires WeasyPrint and pdftotext"]
-fn weasyprint_renders_headers_footers_and_custom_paper() -> Result<()> {
+async fn weasyprint_renders_headers_footers_and_custom_paper() -> Result<()> {
     let bytes = PdfBuilder::new(WeasyPrintDriver::default())
         .html(format!("<h1>First</h1>{PAGE_BREAK}<h1>Second</h1>"))
         .header_html("Header 391")
         .footer_html(format!("Page {PAGE_NUMBER} of {TOTAL_PAGES}"))
         .paper_size(120.0, 200.0, Unit::Millimeter)
         .margins(20.0, 10.0, 20.0, 10.0, Unit::Millimeter)
-        .generate_pdf_content()?;
+        .generate_pdf_content()
+        .await?;
     assert_eq!(lopdf::Document::load_mem(&bytes)?.get_pages().len(), 2);
     let output = text(&bytes);
     assert!(output.contains("Header 391"));
@@ -111,9 +212,9 @@ fn weasyprint_renders_headers_footers_and_custom_paper() -> Result<()> {
     Ok(())
 }
 
-#[test]
+#[tokio::test]
 #[ignore = "requires PHP, Composer engines, Puppeteer, Chromium and pdftotext"]
-fn php_bridges_use_the_real_dompdf_and_browsershot_engines() -> Result<()> {
+async fn php_bridges_use_the_real_dompdf_and_browsershot_engines() -> Result<()> {
     let autoload = std::env::var("PDF_PHP_AUTOLOAD").expect("set PDF_PHP_AUTOLOAD");
     for engine in [PhpEngine::Dompdf, PhpEngine::Browsershot] {
         let mut driver = PhpBridgeDriver::new(engine, &autoload);
@@ -129,7 +230,8 @@ fn php_bridges_use_the_real_dompdf_and_browsershot_engines() -> Result<()> {
                 title: Some("Bridge invoice".into()),
                 ..Default::default()
             })
-            .generate_pdf_content()?;
+            .generate_pdf_content()
+            .await?;
         assert_eq!(lopdf::Document::load_mem(&bytes)?.get_pages().len(), 2);
         let output = text(&bytes);
         assert!(output.contains("Invoice 391"));

@@ -10,6 +10,8 @@ You can create your own PDF generation driver by implementing the `PdfDriver` tr
 A driver must implement the `PdfDriver` trait. For example, this driver delegates to WeasyPrint; replace the method body with your renderer's implementation:
 
 ```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 use spatie_pdf::{drivers::PdfDriver, RenderRequest, Result};
 
 struct WeasyPrintDriver {
@@ -27,6 +29,9 @@ impl PdfDriver for WeasyPrintDriver {
 }
 # let driver = WeasyPrintDriver { driver: Default::default() };
 # assert!(!driver.cache_identity().is_empty());
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
+# Ok::<(), spatie_pdf::Error>(())
 ```
 
 `RenderRequest` contains the rendered HTML, optional header and footer HTML, and `PdfOptions`. The `PdfOptions` object provides access to the formatting options set on the builder:
@@ -44,10 +49,14 @@ Register your driver on your application's factory in a service provider:
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (mut pdf, _) = app::setup();
 # let driver = spatie_pdf::drivers::WeasyPrintDriver::default();
 pdf.register_driver("weasyprint", driver);
 # assert!(pdf.driver("weasyprint").is_ok());
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
+# Ok::<(), spatie_pdf::Error>(())
 ```
 
 There is no global registry. An unknown driver name returns an error.
@@ -58,6 +67,7 @@ Once registered, you can use the driver on a per-PDF basis:
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (mut pdf, fake) = app::setup();
 # pdf.register_driver("weasyprint", spatie_pdf::drivers::WeasyPrintDriver::default());
 # let invoice = app::Invoice::factory().create();
@@ -65,8 +75,10 @@ use serde_json::json;
 
 pdf.driver("weasyprint")?
     .view("pdfs.invoice", json!({"invoice": invoice}))
-    .save("invoice.pdf")?;
+    .save("invoice.pdf").await?;
 # fake.assert_saved(|_, path| path == "invoice.pdf");
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -74,9 +86,12 @@ To make it the default driver, set it on your factory's default builder in your 
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (mut pdf, _) = app::setup();
 # let driver = spatie_pdf::drivers::WeasyPrintDriver::default();
 pdf.defaults(pdf.builder().set_driver(driver));
-# assert!(pdf.html("Invoice").generate_pdf_content()?.starts_with(b"%PDF-"));
+# assert!(pdf.html("Invoice").generate_pdf_content().await?.starts_with(b"%PDF-"));
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```

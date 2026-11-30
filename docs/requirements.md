@@ -3,7 +3,7 @@ title: Requirements
 weight: 3
 ---
 
-The package requires Rust 1.89+ and uses edition 2024.
+The package requires Rust 1.99+ and uses edition 2024.
 
 The additional requirements depend on which driver you use:
 

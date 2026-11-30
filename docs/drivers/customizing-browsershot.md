@@ -19,6 +19,7 @@ Here's an example of how you can set Browsershot's scale option:
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
 # let target_path = "test.pdf";
 use serde_json::json;
@@ -27,8 +28,10 @@ pdf.view("test", json!({}))
     .browser_options(|options| {
         options.insert("scale".into(), json!(0.5));
     })
-    .save(target_path)?;
+    .save(target_path).await?;
 # fake.assert_browser_options(|options| options.get("scale") == Some(&json!(0.5)));
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 

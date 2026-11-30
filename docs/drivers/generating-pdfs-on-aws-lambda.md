@@ -16,15 +16,18 @@ With these two packages installed, you can generate PDFs on AWS Lambda like this
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
 # let data = serde_json::json!({"invoice": app::Invoice::factory().create()});
 use spatie_pdf::drivers::{PhpBridgeDriver, PhpEngine};
 
 pdf.view("pdf.invoice", data)
     .set_driver(PhpBridgeDriver::new(PhpEngine::Lambda, "/app/bootstrap/pdf-sidecar.php"))
-    .save("invoice.pdf")?;
+    .save("invoice.pdf").await?;
 # fake.assert_view_is("pdf.invoice");
 # fake.assert_saved(|_, path| path == "invoice.pdf");
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -32,13 +35,16 @@ If you want to create all PDFs in your app on Lambda, you can [set it as a defau
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (mut pdf, _) = app::setup();
 use spatie_pdf::drivers::{PhpBridgeDriver, PhpEngine};
 
 pdf.defaults(pdf.builder().set_driver(
     PhpBridgeDriver::new(PhpEngine::Lambda, "/app/bootstrap/pdf-sidecar.php"),
 ));
-# assert!(pdf.html("Invoice").generate_pdf_content()?.starts_with(b"%PDF-"));
+# assert!(pdf.html("Invoice").generate_pdf_content().await?.starts_with(b"%PDF-"));
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 

@@ -29,10 +29,16 @@ pub enum Error {
     Io(#[from] std::io::Error),
     #[error(transparent)]
     Json(#[from] serde_json::Error),
-    #[error(transparent)]
-    Framework(#[from] spatie_laravel_contracts::Error),
+    #[error("framework operation failed: {0}")]
+    Framework(laravel::Error),
     #[error(transparent)]
     Pdf(#[from] lopdf::Error),
+}
+
+impl From<laravel::Error> for Error {
+    fn from(error: laravel::Error) -> Self {
+        Self::Framework(error)
+    }
 }
 
 pub const PAGE_BREAK: &str = "<div style=\"page-break-after: always;\"></div>";

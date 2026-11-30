@@ -21,13 +21,16 @@ Supply its Composer autoloader to the bridge and set it on your default builder:
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (mut pdf, _) = app::setup();
 use spatie_pdf::drivers::{PhpBridgeDriver, PhpEngine};
 
 pdf.defaults(pdf.builder().set_driver(
     PhpBridgeDriver::new(PhpEngine::Dompdf, "/app/vendor/autoload.php"),
 ));
-# assert!(pdf.html("Invoice").generate_pdf_content()?.starts_with(b"%PDF-"));
+# assert!(pdf.html("Invoice").generate_pdf_content().await?.starts_with(b"%PDF-"));
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -35,6 +38,7 @@ That's it. Your existing PDF code will now use DOMPDF for generation:
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (pdf, fake) = app::setup();
 # let invoice = app::Invoice::factory().create();
 use serde_json::json;
@@ -42,9 +46,11 @@ use spatie_pdf::Format;
 
 pdf.view("pdfs.invoice", json!({"invoice": invoice}))
     .format(Format::A4)
-    .save("invoice.pdf")?;
+    .save("invoice.pdf").await?;
 # fake.assert_view_is("pdfs.invoice");
 # fake.assert_saved(|_, path| path == "invoice.pdf");
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 
@@ -66,6 +72,8 @@ Metadata and encryption run after rendering, as with all drivers.
 The DOMPDF driver accepts these configuration options on the PHP bridge:
 
 ```rust
+# mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 use serde_json::json;
 use spatie_pdf::drivers::{PhpBridgeDriver, PhpEngine};
 
@@ -77,6 +85,9 @@ driver.config = json!({
     "font_cache": "/app/storage/fonts",
 });
 # assert_eq!(driver.config["is_remote_enabled"], false);
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
+# Ok::<(), spatie_pdf::Error>(())
 ```
 
 - **is_remote_enabled**: Set to `true` if your HTML references external images or CSS files via URLs.
@@ -92,6 +103,7 @@ If you want to use another driver as your default but switch to DOMPDF for speci
 
 ```rust
 # mod app { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs.rs")); }
+# app::run(async || {
 # let (mut pdf, fake) = app::setup();
 # pdf.register_driver("dompdf", spatie_pdf::drivers::PhpBridgeDriver::new(spatie_pdf::drivers::PhpEngine::Dompdf, "/app/vendor/autoload.php"));
 # let invoice = app::Invoice::factory().create();
@@ -101,8 +113,10 @@ use spatie_pdf::Format;
 pdf.driver("dompdf")?
     .view("pdfs.invoice", json!({"invoice": invoice}))
     .format(Format::A4)
-    .save("invoice.pdf")?;
+    .save("invoice.pdf").await?;
 # fake.assert_saved(|_, path| path == "invoice.pdf");
+# Ok::<(), spatie_pdf::Error>(())
+# })?;
 # Ok::<(), spatie_pdf::Error>(())
 ```
 

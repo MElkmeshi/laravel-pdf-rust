@@ -2,7 +2,7 @@
 name = "spatie-pdf"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.99"
 license = "MIT"
 description = "Create PDFs from HTML and application views"
 publish = false
@@ -14,7 +14,7 @@ keywords = ["spatie", "pdf"]
 categories = ["development-tools"]
 
 [dependencies]
-spatie-laravel-contracts = { path = "framework/crates/contracts" }
+laravel = { package = "laravel-rust", version = "=0.1.0", default-features = false, features = ["minijinja"] }
 base64 = "0.22"
 getrandom = "0.3"
 http = "1"
@@ -27,9 +27,12 @@ tempfile = "3"
 thiserror = "2"
 tungstenite = "0.28"
 wait-timeout = "0.2"
+tokio = { version = "1", features = ["rt"] }
 
 [dev-dependencies]
-spatie-laravel-standin = { path = "framework/crates/standin" }
+laravel = { package = "laravel-rust", version = "=0.1.0", default-features = false, features = ["database-sqlite"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+http-body-util = "0.1"
 
 [lints.rust]
 unsafe_code = "forbid"
