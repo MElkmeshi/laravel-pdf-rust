@@ -5,7 +5,6 @@ edition = "2024"
 rust-version = "1.99"
 license = "MIT"
 description = "Create PDFs from HTML and application views"
-publish = false
 authors = ["Spatie <info@spatie.be>"]
 repository = "https://github.com/spatie/laravel-pdf-rust"
 documentation = "https://github.com/spatie/laravel-pdf-rust/tree/main/docs"
@@ -18,7 +17,7 @@ name = "spatie_pdf"
 
 [dependencies]
 laravel = { package = "laravel-rust", version = "=0.1.0", default-features = false, features = ["minijinja"] }
-spatie-laravel-package-tools = { git = "https://github.com/spatie/laravel-package-tools-rust", rev = "f6bd3392e3376617a7835b898d9b4daeae54bf55" }
+spatie-laravel-package-tools = "0.1.0"
 base64 = "0.22"
 getrandom = "0.3"
 http = "1"
