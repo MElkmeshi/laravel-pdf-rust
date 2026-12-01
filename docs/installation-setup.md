@@ -4,13 +4,13 @@ weight: 4
 ---
 
 1. Use Rust 1.99 or newer.
-2. Add the Git dependency and framework features below. The package is not published to crates.io.
+2. Add version 0.1.0 from crates.io and the framework features below.
 3. Install a renderer's requirements.
 4. Register the factory in web and worker applications using the example below.
 
 ```toml
 [dependencies]
-spatie-laravel-pdf = { git = "https://github.com/spatie/laravel-pdf-rust" }
+spatie-laravel-pdf = "0.1.0"
 laravel = { package = "laravel-rust", version = "=0.1.0", default-features = false, features = ["minijinja"] }
 ```
 
