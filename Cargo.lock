@@ -1468,8 +1468,7 @@ dependencies = [
 [[package]]
 name = "fulgur"
 version = "0.41.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "30c98b4a3583d5292c46e838e5599fab410b85d4f7925ea5bfef40ba99481fc3"
+source = "git+https://github.com/MElkmeshi/fulgur?branch=combined-rtl-tounicode#b222d371376bc1654f8bfd66c86d354fcab6c18d"
 dependencies = [
  "fulgur-blitz",
 ]
@@ -1477,8 +1476,7 @@ dependencies = [
 [[package]]
 name = "fulgur-blitz"
 version = "0.41.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3481f5503d130817acdb2e3a802960075674435b20a43d204f162443842bf171"
+source = "git+https://github.com/MElkmeshi/fulgur?branch=combined-rtl-tounicode#b222d371376bc1654f8bfd66c86d354fcab6c18d"
 dependencies = [
  "blitz-dom",
  "blitz-html",
@@ -1508,8 +1506,7 @@ dependencies = [
 [[package]]
 name = "fulgur-core"
 version = "0.41.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75ebe31e98a676c6a95dad17e68e1a26a8cb8eaf211c0bc8aa9588ddc44c0932"
+source = "git+https://github.com/MElkmeshi/fulgur?branch=combined-rtl-tounicode#b222d371376bc1654f8bfd66c86d354fcab6c18d"
 dependencies = [
  "getrandom 0.4.3",
  "image",

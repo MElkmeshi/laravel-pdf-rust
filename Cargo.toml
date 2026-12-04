@@ -48,6 +48,9 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 http-body-util = "0.1"
 hayro = { version = "0.9", default-features = false }
 
+[patch.crates-io]
+fulgur = { git = "https://github.com/MElkmeshi/fulgur", branch = "combined-rtl-tounicode" }
+
 [lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
